@@ -17,8 +17,8 @@ the vendor's staff; **[log]** the owner's WBPP 3.0.1 run on LDN 1272
 **[paper]** the cited publication; **[unverified]** could not be traced to a
 primary source and is a design choice of ours.
 
-Rule carried from `CLAUDE.md`: the reference implementation is never named in
-code or comments. Cite the papers there; cite this document.
+Rule carried from `CLAUDE.md`: no code is copied from the reference
+implementation; code comments cite the papers and this document.
 
 ---
 

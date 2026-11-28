@@ -5,7 +5,7 @@ Guidance for Claude Code working in the Athenaeum repo.
 ## Project Overview
 
 Athenaeum is a desktop + web app for astrophotographers to manage FITS/XISF image files and their metadata catalog (frame-set clustering by sky coordinates, calibration matching, ZIP archive, plate-solving, export templates). Tauri 2 desktop shell, Axum/SSE web server, shared `athenaeum-core` library, SQLite catalog, React/TS frontend.
-Never name another code base you consult (another solver, stacker or processing program) anywhere in this repository — code, comments, function names, docs, commit messages; the comparison program is "the ERP". The rule covers a program used as a comparison or a reference; crediting a format's author (XISF) or a fetch permission is neither and stays.
+Code is never copied, from another program or from a book's code listing: every algorithm is written from its published method, the paper is cited (authors, full title, journal) under a References section, and another program is used only to compare results. Other programs may be named (owner, 2026-11-25); older text calls the comparison program "the ERP" and is not renamed.
 
 ## Workspace Layout
 
@@ -125,7 +125,7 @@ useEffect(() => {
 
 **Master library** — a built master gets rows identical to scanner ingestion by construction; relink/supersede in one transaction; raw-master-dark, no dark scaling. `docs/masters/README.md`.
 
-**Calibrated lights / export** — one readiness gate for export AND send (`check_mode_ready`); the scanner never catalogs a file carrying `CALSTAT` + `ATH_CSRC`; never name the reference implementation of the debayer. `docs/export/calibrated-lights.md`, `docs/export/README.md`.
+**Calibrated lights / export** — one readiness gate for export AND send (`check_mode_ready`); the scanner never catalogs a file carrying `CALSTAT` + `ATH_CSRC`. `docs/export/calibrated-lights.md`, `docs/export/README.md`.
 
 **Transfers / collab** — row = transfer, attempt = counter; the wire is frozen and append-only (golden pins); `failed` = local-fatal only; the collab runtime loop never awaits hub HTTP or a catalog write, and every read-then-write catalog transaction is `BEGIN IMMEDIATE`; retention is Perseus-only. `docs/transfers/README.md`.
 
