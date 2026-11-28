@@ -227,7 +227,11 @@ pub fn save_config(conn: &Connection, config: &PlateSolveConfig) -> Result<()> {
 /// version 1 is solved again.
 ///
 /// 3: solvemyastro 0.4.0 decides chance-or-real by a Bayes factor; the completeness test and the 4 % rule are gone.
-pub const SOLVE_RECIPE_VERSION: u32 = 3;
+///
+/// 4: solvemyastro 0.4.1 guards the final distortion fit (no cubic over stars in one row or column of the frame, no
+/// polynomial repairing a wrong scale where the stars leave the frame partly uncovered), so a SOLVED solve cached under
+/// recipe 3 is solved again.
+pub const SOLVE_RECIPE_VERSION: u32 = 4;
 
 /// What a cached solve depends on (plan 6b-2 C14): the recipe, the SIP
 /// order, and every acceptance-gate field. Not the batch concurrency, the
@@ -365,10 +369,10 @@ mod tests {
         assert!(!json.contains("blind_min_inlier_ratio"), "{json}");
     }
 
-    /// Recipe 3 is solvemyastro 0.4.0's decision; a cached SOLVED solve of recipe 2 is solved again.
+    /// Recipe 4 is solvemyastro 0.4.1's guarded distortion fit; a cached SOLVED solve of recipe 3 is solved again.
     #[test]
-    fn the_recipe_is_three() {
-        assert_eq!(SOLVE_RECIPE_VERSION, 3);
+    fn the_recipe_is_four() {
+        assert_eq!(SOLVE_RECIPE_VERSION, 4);
     }
 
     /// Plan C C7 (PC-12, REMOVE): a config stored while the eccentricity / trail-R² pair existed still decodes; the two
@@ -402,11 +406,11 @@ mod tests {
         let cfg = PlateSolveConfig::default();
         assert_eq!(
             serde_json::to_string(&solver_config_value(&cfg)).unwrap(),
-            r#"{"baseVerificationToleranceArcsec":8.0,"blindGateEnabled":true,"blindInlierFloor":6,"blindRmsMaxPxMult":2.5,"blindScaleHeaderTol":8.0,"blindScaleSanityMax":60.0,"blindScaleSanityMin":0.05,"recipe":3,"sipOrder":3}"#
+            r#"{"baseVerificationToleranceArcsec":8.0,"blindGateEnabled":true,"blindInlierFloor":6,"blindRmsMaxPxMult":2.5,"blindScaleHeaderTol":8.0,"blindScaleSanityMax":60.0,"blindScaleSanityMin":0.05,"recipe":4,"sipOrder":3}"#
         );
         let h = solver_config_hash(&cfg);
         assert_eq!(h.len(), 16);
-        assert_eq!(h, "e39aaed95773de95");
+        assert_eq!(h, "98e9872f95dc2e30");
         let mut same = cfg.clone();
         same.batch_concurrency = 4;
         same.autofind_tolerance_deg = 2.0;

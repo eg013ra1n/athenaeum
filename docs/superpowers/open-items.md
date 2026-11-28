@@ -2489,15 +2489,20 @@ A measured mismatch with a known fix, deferred to its own cycle; not a smoke.
 
 - **`MEASURE_PLANES_RESIDENT = 8` (`stacking/run.rs`) is about 10 % low for mono frames.** The constant was fitted on an OSC frame; on a 6224 x 4168 mono plane (25.94 Mpx, set 204 `0058`) `measure_probe auto` peaks at 922.8 MB minus a 6.4 MB baseline = 8.83 planes, and the 69b4710b build peaks at 8.82, so Task 14b's median pass adds +0.00 (direct interleaved check). Cost if ignored: the Measure fan-out is sized about 10 % too wide on a tight machine (a 16 GB Mac) - slightly more memory pressure, no wrong numbers. Fix is its own memory cycle: re-measure per channel count and per plane size, then re-state the constant (and `NORMALIZE`'s, which cites it). Evidence: `athenaeum-lab` `star-lab/results/plan-a/t14b/e4-cost.txt`, ruling STOP C in the Task 14b sdd folder.
 
-### solvemyastro 0.4.1: the final fit's overfit on a band of matched stars (2026-11-27)
+### solvemyastro 0.4.1 follow-ups: the guarded distortion fit (2026-11-28)
 
-- **A cubic refit over stars matched in a band across the frame can run 180 to 360 px off at the far edge**, and the odds
-  then read very high (10^85 on a lowered run over an NGC 7023 frame with a wrong scale hint). It is a real-sky overfit, not
-  a chance alignment; 0.3.0's test accepts it too, and no production solve reached one, so the owner excepted it for 0.4.0
-  (2026-11-27). The fix: limit the distortion order by how the matches cover the frame, and re-match over the whole frame
-  after the fit. The owner's condition: it is dropped if it slows the solver. Its lab check is the arm-2 lowered runs of
-  `release:63902` and `release:28940` (athenaeum-lab `harness/acceptance/solve-verify/`): the overfit candidate must score
-  low and no good frame may lose its solve.
+0.4.1 (recipe 4) guards the final distortion fit; measured against 0.4.0 on the 3 209-frame library: every frame solves to
+the same answer, one frame's single-column band fit is replaced by the full fit (157 → 401 matched), speed unchanged.
+
+- **A band along a diagonal is not caught.** The band guard reads rows and columns of a 3×3 grid over the frame; stars
+  matched in a diagonal strip pass it, and the cubic is then unconstrained across the strip. Next: a rotation-free band
+  test (the minor/major axis of the matched stars' spread), measured on the lab's arm-2 lowered runs of `release:63902`
+  and `release:28940` (athenaeum-lab `harness/acceptance/solve-verify/`) and on the library; the owner's rule holds
+  (dropped if it slows the solver).
+- **Lowered-run overfits left.** On those two frames the best real-sky overfit now scores 10^24.5 (63902, scale hint ×0.5)
+  and 10^10.1 (28940) instead of 10^85 and 10^649; no production solve reaches them (the true fit comes first).
+- **Smoke owed: one stacking set re-solving once under recipe 4.** Run a set whose solves are cached as SOLVED: the first
+  run solves its frames again, the second reads the cache; every frame that solved before still solves.
 
 ### Analysis follow-ups (Plan C C9, 2026-10-24)
 
