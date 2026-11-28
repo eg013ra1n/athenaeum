@@ -1023,7 +1023,7 @@ Measure peak (≈ 7 planes) is intrinsic to `noise_mrs`'s à-trous layers, the
 audit's "admission 4 → 6–8" is withdrawn. **New log fields** (dictionary):
 `ln_detect_ms`/`ln_fit_ms`/`ln_match_ms` on `ln frame normalized` (detection
 IS the LN scale cost — 4.8 of 6.5 s per frame before Tier C),
-`combine_cpu_ms`/`rejection_iters_mean`/`medfit_evals_mean` on `plane
+`combine_cpu_ms`/`rejection_iters_mean`/`lad_steps_mean` (counts LAD pencil steps from starloom 0.3.0; `medfit_evals_mean` before) on `plane
 integrated`. **Measured OUT and reverted, numbers in the doc comments** (do
 not re-propose): Task 9's cached `b·i` (1.4–1.6× slower), four integer
 accumulators (1.05–1.09× slower), `sort_unstable_by` + tiebreak (1.36× slower

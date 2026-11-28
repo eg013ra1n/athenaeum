@@ -569,7 +569,7 @@ fn main() {
     // Perf tier A Task 9 measurement: same pattern as `measure_probe`'s and
     // `register_probe`'s `main()` (Task 2) — the per-plane "plane
     // integrated" event (`combine_cpu_ms`, `rejection_iters_mean`,
-    // `medfit_evals_mean`, emitted by `integration::engine`) is silent
+    // `lad_steps_mean`, emitted by `integration::engine`) is silent
     // without a subscriber; examples carry none by default (library code
     // must not install one). Installed only when `RUST_LOG` is actually
     // set, so a plain run stays quiet and the probe's JSON keeps going to
