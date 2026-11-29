@@ -55,3 +55,21 @@ under the new recipe; focus and the one-second arming of Apply (screenshots show
 the arrow keys; the Exposure / Camera keyword Apply; the web build; Windows and Linux; Claude desktop (П2′, S6, S11);
 Move to a NAS and with the folder open in Finder; the transparency loss in the project tables and the frame panel
 (set 231 holds one night, so no reference; one zero point, 18.73 from 2145 stars, on `…04-52-46`).
+
+## Second round, the same evening (the 0.7.2 checks Claude can run alone)
+
+| Check | What was seen |
+| ---- | ---- |
+| Update over migrated cache rows (before the release) | A copy of the RELEASE data tree; the installed 0.7.1 stacked set 231 in its layout; the current build on the same copy recomputed every stage once, replaced and removed the old frame-level files; the next run: calibrate 1 ms, measure 1 ms, no fan-out, 11.6 s against 44 s. |
+| Two-pass decision cache | `two-pass decision reused`; Register 0.67 s against 2.69 s. |
+| Cost of the clear-sky reference (before the release) | A stress copy with 32 635 measured lights of one camera (5× the largest real one): the reference read adds 0.15–0.17 s to `get_frame_set_detail` (Caldwell 7, 11 155 frames: 0.81–0.83 s against 0.64–0.66 s without current zero points), under the 0.3 s bar. |
+| FITS keywords: Escape and arrows, Exposure and Camera | Escape mid-drag puts the chip back and saves nothing; Left/Right on a focused chip move and save it. CAMERAID ahead of INSTRUME: 5 403 frames, 132 calibration sets regrouped, 1 278 light links dropped; frame sets, nights and sessions unchanged in count and every session's camera equals its members'. |
+| Dark guard on set 182 | The per-group lines and the rejected-low lines, as specified; every group writes a master today. |
+| Manual-link note | `Another offset` on the cards, the link written, the warning toast. |
+| Reference strip, star across tabs, aligned Blink | As specified (set 182 run #8 and #10; set 194). |
+| Move to the NAS | The tree with its empty subfolder on the NAS, the source gone. |
+
+New findings: XISF keyword values keep their XML escapes (`&amp;` in a camera name after Camera read CAMERAID); a frame
+of a group skipped for too few frames reads Included; the Results selection stays on the older run (reproduced on a
+second set). Not reached: the `NOT_CONFIDENT` / `TOO_FEW_MATCHED` warning form; a dark-caused skipped group; a healthy
+short-narrowband or OSC-narrowband set; the Finder-open `kept > 0` case.

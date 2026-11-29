@@ -533,25 +533,34 @@ review; what is missing is a human running the flow on real data.
 
 Branch `solve-verification`. The lab acceptance ran (`docs/platesolving/input-and-acceptance-gates.md`); what no test or lab run did:
 
-- **A refusal on purpose** (the pane's odds and inliers passed 2026-11-29,
-  `research/2026-11-29-desktop-smokes-before-0.7.2.md`). Refuse one frame with a wrong scale hint and read the batch
-  panel: `NOT_CONFIDENT` and `TOO_FEW_MATCHED` show as warnings, the text names the check.
+- **A refusal on purpose: the warning form** (2026-11-29: a wrong FOCALLEN does not refuse, the solver walks its FOV
+  rungs and solves; nine 5 s snapshots gave three refusals, each listed with its sentence, but neither `NOT_CONFIDENT`
+  nor `TOO_FEW_MATCHED`). Owed: a frame refused with one of those two codes, read as a warning in the batch panel.
 - **Finding, a good frame that does not solve.** Set 231 `…04-45-52…0056` (5449 stars fitted, the stack's reference) is
   refused `MATCH_STARVED` blind and with the header hint; the funnel keeps `sel=72` of 600 (`sel=361` on `…01-25-40`).
   The assistant's solve plan hints with the header RA/DEC (90° off here) while a window solve runs blind. Same note.
-- **One stacking set re-solving once under recipe 3.** Run a set whose solves are cached as SOLVED: the first run solves
-  its frames again (the solver identity moved), the second run reads the cache. Every frame that solved before still solves.
+- **One project run re-solving once under recipe 3** (two machines: a frame set's run never calls the solver; only a
+  project run solves frames without a manifest WCS). The first run solves again (the solver identity moved), the second
+  reads the cache. Every frame that solved before still solves.
 
 ### Desktop smokes on a catalog copy — findings (2026-11-29)
 
 The owed desktop checks run in the Tauri window on a copy of the dev catalog; what passed, with its evidence, is in
 `research/2026-11-29-desktop-smokes-before-0.7.2.md` and was deleted from the entries below. Findings, none fixed:
 
-- **Results stays on the run you looked at last, not the one that just finished.** Set 231: after run #11 finished
-  (started from the window), the Results selector and the Frames block kept showing run #10 until #11 was picked by
-  hand. `ResultsPanel.tsx` `fetchRuns` keeps the previous selection, then the remembered one
-  (`stackingPrefs.readSelectedRunId`), and falls back to the newest only when neither exists; behaviour since
-  8d027918 (2026-09-09), no test pins it. Whether a finished run should take the selection is the owner's call.
+- **Results stays on the run you looked at last, not the one that just finished.** Set 231 (run #11) and set 182
+  (run #10, 2026-11-29): after a run started from the window finished, the Results selector and the Frames block kept
+  showing the older run until the new one was picked by hand. `ResultsPanel.tsx` `fetchRuns` keeps the previous
+  selection, then the remembered one (`stackingPrefs.readSelectedRunId`), and falls back to the newest only when
+  neither exists; behaviour since 8d027918 (2026-09-09), no test pins it. Whether a finished run should take the
+  selection is the owner's call.
+- **A frame of a group skipped for too few frames reads Included.** Set 194 run #11: the 120 s group of one frame was
+  skipped ("fewer than 3 included frames"), and its frame reads `Included` in the Frames table ("1 / 1 included"); no
+  master holds it. Same class as the weight-floor fix of a2df0b2a.
+- **XISF keyword values keep their XML escapes.** `fits_parser::xisf_keyword_element` stores `attr.value` raw, so
+  `&amp;`, `&lt;`, `&quot;` stay in the catalog: after Camera read `CAMERAID`, one ATR2600C light reads
+  `\\?\usb#vid_0547&amp;pid_13da#…`; an OBJECT `M 42 & M 43` in an XISF file would read `M 42 &amp; M 43`. Fix:
+  `attr.unescape_value()`; rustafits' own XISF reader not checked.
 - **A plane with no fitted star averages in as zero.** The same frame fitted 0 stars in G and B (all refused `trailed`)
   and 4323 in R (none refused as trailed): the Frames table shows FWHM 0.45 px (mean of 1.36, 0, 0) and Seeds 0; the
   card "SNR gain 0.80 / — / —".
@@ -568,17 +577,13 @@ in the cycle's Task 9 report). Spec §9.4 on the desktop and the macOS real-poin
 desktop-smokes note above; the Apply took 0.87 s over 40 490 frames, so its progress line was never visible). Owed:
 
 - Spec §9.4 on the web build (the download dialog, Import, the per-field confirm lines, the notify on a refused file).
-- Chip drag with a real pointer on the Windows desktop build; on any build: Escape cancels a drag, the arrow keys move a
-  focused chip.
-- Add a keyword to Exposure or Camera once on the real catalog (for example `EXPOSURE` ahead of `EXPTIME`, or a second
-  camera keyword) and Apply: the acceptance changed no `instrume` or `exptime`, so the night re-derivation and the INSTRUME
-  forms (R5) have run on unit tests only. Look at the frame sets' nights and the camera names afterwards.
+- Chip drag with a real pointer on the Windows desktop build (Escape mid-drag and the arrow keys passed on macOS 2026-11-29).
 - Delete this entry when it passes.
 
 ### Move removes the folders it empties (2026-11-21)
 
-- The same-disk move passed 2026-11-29 (desktop-smokes note). Owed: F6 a night folder with subfolders (and one empty subfolder) to another volume (NAS): the folder is gone at the source, the tree with the empty subfolder is at the destination; and a pane that was inside the moved folder lands on its nearest existing parent.
-- The same with the folder open in Finder / Explorer during the move: if the OS writes `.DS_Store` / `Thumbs.db` into it, the folder stays (only empty folders are removed) and the log line `file_op emptied source folders removed` shows `kept` above 0.
+- The same-disk move and the move to the NAS passed 2026-11-29 (desktop-smokes note). Owed: a pane that was inside the moved folder lands on its nearest existing parent.
+- The same with the folder open in Finder / Explorer during the move: if the OS writes `.DS_Store` / `Thumbs.db` into it DURING the move, the folder stays (only empty folders are removed) and the log line `file_op emptied source folders removed` shows `kept` above 0. (2026-11-29: a `.DS_Store` written before the move travels with the folder and the source goes, `kept` 0.)
 
 ### Assistant access (MCP) M1 — catalog questions (2026-11-20)
 
@@ -669,7 +674,6 @@ Branch `collab-v3-wave6-5` (spec `docs/superpowers/specs/2026-11-15-collab-v3-wa
 - **Owed: the hub.** Branch `transparency-loss-metric` in `athenaeum-hub` is pushed to GitLab and on the test hub since 2026-11-19 (pipeline 479; health, portal shell and event stream checked by the playbook; the served portal bundle carries `transparency_loss`). Not merged to hub `main`, not on production: production on the owner's word and not before the app release that carries the metric. Owed on the test hub: the portal's threshold editor in a browser: add a `Transparency loss` rule (only `≤` offered), save, see it under the thresholds. Delete this line when production has it and the check passed.
 - **Owed: a real-window look.** The Transparency column in the project frame tables, the frame panel (zero point, star count, scatter) and the stacking Frames block, in the Tauri window on the owner's catalog: the minus sign, the `—` cell and its tooltip, the sort. Checked only in the UI harness. Delete this line when it passes.
 - **Owed: a hazy night on purpose.** The probe's own sets held no frame that lost more than 0.09 mag to anything but altitude. The acceptance run on frame set 217 (2026-11-16, a catalog copy) then met two real frames over 0.5 mag, both bad on inspection: an H frame of 2024-08-31 at 0.77 mag whose own analysis agrees (star SNR 13.6 against 22–23 on its neighbours: cloud at the end of the block), and an R frame of 2024-09-08 at 1.32 mag in which every star is doubled (a mount jump mid-exposure; the trail detector did not flag it). The gate itself has still not been watched refusing a frame in a real project: set `transparency_loss ≤ 0.5` on the test hub and publish a night with thin cloud. Delete this line when it passes.
-- **Owed: the cost of the clear-sky reference on a large measured catalog.** `get_frame_set_detail` took 0.14–0.19 s for 644 lights on a copy holding 634 zero points. One call reads every counting light of the asked cameras, so time it on a catalog where one camera has tens of thousands of measured lights (frame-set page, project page, a publish) before the release; if a call passes about 0.3 s, keep the pools per catalogue identity and camera for the length of a command. Delete this line when it passes.
 - **OSC: done by the forced-list zero point** (above); a one-shot-colour mosaic is measured and joins its own frame set's references.
 - **Not judged by the probe.** Narrowband across targets (the cross-target bar), a camera under 16 bit, a field at high galactic latitude, a long focal length.
 - **Finding, the loss also catches a doubled frame.** The number is called transparency, but a frame whose stars are split in two by a mount jump reads as a loss of about 1 mag (each image holds under half the light). It is a bad frame and the gate is right to refuse it; the label is not the cause.
@@ -681,9 +685,17 @@ Branch `collab-v3-wave6-5` (spec `docs/superpowers/specs/2026-11-15-collab-v3-wa
 Ledger: `.superpowers/sdd/2026-11-10-review-followups/progress.md` (close-out of the evening). Code-complete, each row re-gated, one opus review of the product commits with its fixes taken. Nothing below was run in the launched app. Owed by a human, on real data:
 
 - **Locate on the web, on a real NAS.** The flow passed on 2026-11-12 in a browser on a scratch catalog (two frames, one moved; the ledger's close-out has the steps). Owed: the Docker image on a NAS share — Locate lists the share's FITS / XISF files; on a slow folder click one folder, then another before the first answers: the list and the selection belong to the second. Delete this line when it passes.
-- **The dark guard on the real broken set.** Set 182 (Horsehead C11) with the manually linked darks 1522 / 1523 (no GAIN / OFFSET card; pedestal about 501 ADU on OFFSET-1 lights), on a catalog copy with the working folder under `~/.athenaeum-acc/`: the run's warnings carry `dark subtraction left most pixels at or below zero in N of N frames` for the groups and, for a master that still gets written, `… % of the samples were rejected low`; a group that ends without a master reads `Skipped: <reason>` on its card, the header counts it, the run row reads `done · K of N groups without a master`, and the completion notification is a warning that names the groups. Delete this line when it passes.
-- **The dark guard stays quiet on healthy data.** One narrowband set with short subs and one OSC set behind a narrowband filter (the two regimes where the share of pixels at or below zero is highest): no `dark subtraction left most pixels` line and no `rejected low` line. The bars (0.9 of a frame's pixels, 0.75 of a master's samples) were set by reasoning, not by a measurement on such a set; record the fraction the debug line `light calibrated` reports (`non_positive_pixels`) for both. Delete this line when it passes.
-- **The manual-link note.** In the calibration picker, link by hand a master dark whose OFFSET differs from the lights' (set 204's OFFSET-200 dark on OFFSET-30 lights is one) and one with no GAIN / OFFSET card: the card shows `Another offset` / `Gain/offset unknown`, the link is written, and a warning notification `Calibration with another gain or offset` names the values. A rig with no GAIN / OFFSET on lights and masters gets no note. Delete this line when it passes.
+- **The dark guard: a group that ends without a master because of the dark.** The run warnings passed on set 182
+  (2026-11-29: `… in 42 of 62 frames (OFFSET 1, GAIN 100)` per group, `90 % / 100 % … rejected low`), and a skipped
+  card, the `K of N without a master` header and its line were seen on set 194 (fewer than 3 frames). Today every
+  set-182 group writes a master, so the dark-caused skip and its warning-tone notification are still unseen.
+- **The dark guard stays quiet on short narrowband subs and on an OSC set behind a narrowband filter.** Quiet on mono H
+  300 s (set 194, 0.07 % rejected low) and on OSC 180 s (set 231), 2026-11-29. The run logs the fraction only when it
+  crosses the bar (`stacking/run/calibrate.rs`); the `light calibrated` debug line is the library and export path, so a
+  healthy fraction is not in the run log. Delete this line when it passes.
+- **The manual-link note for a dark with no GAIN / OFFSET card** (`Gain/offset unknown`). Another offset passed
+  2026-11-29 (set 182: `Another offset` on every card, the link written, the toast `Calibration with another gain or
+  offset`).
 - **A split that is refused.** Not reachable from the UI (it only sends ids of the open set); covered by tests only.
 - **Finding, the master low-rejection sentence names the dark** even when only a bias was subtracted (`stacking/run/output.rs`, `low_rejection_sentence`): the Output stage does not know which was applied.
 - **Finding, other per-file warnings of an offline set still write one line per file**: `project_source.rs` "dimensions recorded as 0x0", "xisf header unreadable", the zip-entry header warns. The colour-token line was the ruled one.
@@ -696,8 +708,6 @@ Ledger: `.superpowers/sdd/2026-11-10-review-followups/progress.md` (close-out of
 Branch `frame-level-cache` (spec `docs/superpowers/specs/2026-11-08-stacking-frame-level-cache-design.md`, plan `docs/superpowers/plans/2026-11-08-stacking-frame-level-cache-plan.md`, rulings R1-R16). Reference: `docs/stacking/README.md` ("Frame-level cache (2026-11-08)"). Code-complete with every task reviewed; the regroup is pinned on a synthetic fixture and passed a headless real-data smoke on a dev-catalog copy (OSC set 163 and mono set 185, Manual reference, Seconds → none → Seconds; see the README section). Set 270 (run 11 at 200 s) recalibrates once after the update, because its newest rows were written at a non-default tolerance. The file identity changed this cache in the same release: spec `docs/superpowers/specs/2026-11-12-stacking-file-identity-design.md`, plan `docs/superpowers/plans/2026-11-12-stacking-file-identity-plan.md`, ledger `.superpowers/sdd/2026-11-12-file-identity/`, merged on local `main` (f2c3e967, 2026-11-13; the share's sync fix 9f404957 merges with the acceptance) and accepted on real data on 2026-11-13; reference `docs/stacking/README.md` ("Identity check", "Input identity", "In-place rows", "A working folder at another path", "Acceptance of the file identity"). Its lines below name it. Owed or recorded:
 
 - **Gate, LN after a regroup and back.** After Seconds → none → Seconds the plan reports Normalize stale (`lnCached` 0) while the run reuses every LN sidecar: `ln_beta_by_group` reads only the latest run's group rows, so the earlier grouping's β hashes as None. Conservative (never a false hit); the gate does not mirror the run here.
-- **Owed before the release: an update over migrated rows whose files are on disk.** The file identity's A0 passed (2026-11-13, README "Acceptance of the file identity"): cold on sets 163 and 185, and over set 182's existing rows (every stage once, then 0 / 0 / 0 / 9). But set 182's rows name a working folder that is not on the dev Mac (`moved=0 left=164`), and the 2026-11-08 smoke ran in a fresh folder, so no migrated row's file has been read or replaced yet: a row read where it stands at an old-layout path (`measured/<old>/`), `replace_frame_level_file` removing the old file under its kind's root. Run twice on a set whose cached files exist (set 109 if its folder is mounted, or 182 on the machine that holds its folder; default tolerance and weights, Manual reference; record any setting changed and restore it): the first run recomputes every stage once (FI-4); the second reports `fan-out finished` items 0 for calibrate, pass1, pass2 and align. Delete this line when it passes.
-- **Owed: the two-pass decision cache on real data.** Pinned only on a synthetic fixture. One Auto + `reference.twoPass` set (182) run twice: on run 2 the Register total drops by the dry pass and the log says the decision was reused. Delete this line when it passes.
 - **File identity, finding: a working file with another time is recomputed without a word to the user.** Since FI-11 a working folder copied onto its own path by a tool that resets the file times (or a file another build rewrote) recomputes once. The plan lists the stages stale and gives no reason; the reason is only the `debug` line "cached file has the recorded size but another modification time". Seen in the acceptance (2026-11-13, 16 frames, 181 s off). A plan warning that counts such frames, like the not-found warning of a moved folder, would say it.
 - **File identity, not verified: a working folder on a FAT32 volume.** FAT32 stores local time, so after a daylight-saving or time-zone change every file there may read more than 2 s off its row and the set recomputes once. exFAT (the owner's drive) stores the offset; not run on FAT32.
 - **Finding, dev and release builds share working folders on purpose.** Both write the same `<stem>_f<id>` paths, and `replace_frame_level_file` can delete a file the other catalog still names (one recompute there). Reported to the owner; no code change. Since FI-11 (2026-11-13) the other catalog's row over a file this build rewrote is stale when the rewrite is more than 2 s from the row's time; a rewrite within 2 s of it at the same size still reads fresh (not expected between two builds' runs).
@@ -734,9 +744,9 @@ Branch `frame-level-cache` (spec `docs/superpowers/specs/2026-11-08-stacking-fra
 
 Branch `stacking-frames-block` (spec `docs/superpowers/specs/2026-11-06-stacking-frames-block-design.md`, plan `docs/superpowers/plans/2026-11-06-stacking-frames-block-plan.md`). Reference: `docs/stacking/README.md` ("The Frames block"). Code-complete with every task reviewed. The first look at the table was a web build on a catalog copy (set 182, run #8), never the desktop window. Owed by a human, in the desktop app, on real data:
 
-- **The reference strip on a run whose two-pass pick moved the reference.** Open the Stacking tab of a set (or a project) whose selected run moved its reference (set 182, run #8 is one). The `Run #N aligned onto` row names the file, then its group, weight and `chosen automatically`, then `The second pass moved it here from <file>`. The `Next run aligns onto` row reads `a frame it picks automatically when it starts`, or the pinned file with `pinned by hand`. Select another run in Results and the first row follows it. A native-geometry run reads `each group's own frame, named in its header`, and each group header names its own `Reference:`. Delete this line when it passes.
-- **The frame-set star seen across the Analysis and Stacking tabs.** Star a frame in the Stacking Frames table: the Reference panel reads Manual, the strip's line 2 names the file, and the Analysis tab shows the same frame's star filled. Click the filled star in Stacking: the stored reference is cleared, Analysis shows no star and the mode is Auto. Star a frame in Analysis, switch the Reference panel to Manual, and see Stacking's star on it. One known difference, not a failure: Manual switched to Auto in the Reference panel keeps the stored frame, so Analysis keeps its star and Stacking shows none. Delete this line when it passes.
-- **Aligned Blink on a frame-set run in the desktop app.** It needs a fresh run, because run #8's working folder is gone: a small run of set 182 (a few L and a few R frames) with its working folder under `~/.athenaeum-acc/` and a `REGISTRY.tsv` row (the disk rule). Select frames of the run and press Blink. Aligned is the default and the stars stand still across the L frames. The R frames show their original, with `original — registration failed in run #N` in the context strip. The switch flips to Original and back. The star and contour buttons are off in Aligned mode. Start a second run of the set, then blink the first run: every entry shows its original with `original — a later run replaced it`. Delete the working folder and its registry row afterwards. Delete this line when it passes.
+- **Aligned Blink: the second run's cached states** (the first run passed 2026-11-29 on set 182: aligned by default, the
+  failed frames original with `original — registration failed in run #10`, the switch both ways). Start a second run
+  and read the cached-file states in Blink.
 - **Blink on a project run with a member's frame missing on this device.** Use a project with some members' frames landed and some not. Select rows that include a frame that is not on this device and a row whose frame left the project. Blink opens over the rest and the notice reads `N of M frames are not on this device.`, with N counting every row it did not open. `Exclude from next run`, `Include` and `Use as reference` work on the entries that opened, with no Black Hole, and the table shows the change after Blink closes. Delete this line when it passes.
 
 ### Collab wave 6c — the project's Stacking tab (2026-11-06)
