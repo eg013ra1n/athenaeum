@@ -547,9 +547,11 @@ Branch `solve-verification`. The lab acceptance ran (`docs/platesolving/input-an
 The owed desktop checks run in the Tauri window on a copy of the dev catalog; what passed, with its evidence, is in
 `research/2026-11-29-desktop-smokes-before-0.7.2.md` and was deleted from the entries below. Findings, none fixed:
 
-- **A frame dropped by the minimum weight still reads Included.** Set 231 `…01-25-40` (trailed): integrate dropped it
-  (`droppedBelowMinWeight: 1`, master `3x`, card "3 frames"), but `stacking_run_frames.included = 1` and the Frames
-  table and Blink show `Included`, "Included 4 · Excluded by the run 0".
+- **Fixed (branch `fix/weight-floor-drop-status`): a frame dropped by the minimum weight read Included.** Set 231
+  `…01-25-40` (trailed): integrate dropped it (`droppedBelowMinWeight: 1`, master `3x`), but its run row kept
+  `included = 1`. The run now marks such a frame excluded with `channel weight W below the minimum weight M`
+  (`run/output.rs::weight_floor_drops`). Owed: re-stack set 231 in the window: the frame reads Excluded with that reason,
+  the chips "Included 3 · Excluded by the run 1". Delete this line when it passes.
 - **A plane with no fitted star averages in as zero.** The same frame fitted 0 stars in G and B (all refused `trailed`)
   and 4323 in R (none refused as trailed): the Frames table shows FWHM 0.45 px (mean of 1.36, 0, 0) and Seeds 0; the
   card "SNR gain 0.80 / — / —".
@@ -2601,3 +2603,6 @@ lands adds its user-facing lines here, in engineering wording; the next release 
   fit the lights (another gain or offset; most pixels at zero after the subtraction); a group that produced no
   master says why on its result card and in the completion notification.
 - **Missing files on the web (2026-11-12).** Locate works in the web build, through the folder browser's file mode.
+- **A frame the integration leaves out reads Excluded (2026-11-29).** A frame Integrate drops below the minimum weight
+  (for example a trailed colour frame whose green and blue fitted no star) now reads Excluded, with the reason, in the
+  Stacking tab's Frames table and in Blink; before, it read Included while the master did not hold it.

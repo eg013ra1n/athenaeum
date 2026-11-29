@@ -98,14 +98,66 @@ pub(super) fn enum_serde_name<T: Serialize>(v: &T) -> Result<String, RunError> {
     })
 }
 
+/// The frames `integrate_group`'s own weight floor drops (spec §6.2), each with the exclusion reason its run row gets.
+/// The floor is independent of `cfg.selection`'s stage-3 floor: a frame whose LOWEST per-channel normalized weight sits
+/// below `integration.min_weight` never joins the master (the reference never drops). `GroupOutput` reports only a count
+/// of such drops, so the run computes them itself with [`included_after_min_weight`] — the one place the rule lives,
+/// called on the same inputs `integrate_group` gets, so the two never disagree. Without this a dropped frame kept the
+/// `included = 1` stage 5 wrote, and the Frames table and Blink showed it Included beside a master that does not hold
+/// it (2026-11-29 desktop smoke: a trailed OSC frame whose G and B planes fitted no star).
+pub(super) fn weight_floor_drops(
+    frames: &[StackFrame],
+    reference: usize,
+    min_weight: f64,
+) -> Vec<(i64, String)> {
+    let mut kept = vec![false; frames.len()];
+    for i in included_after_min_weight(frames, reference, min_weight) {
+        kept[i] = true;
+    }
+    frames
+        .iter()
+        .zip(kept)
+        .filter(|(_, kept)| !kept)
+        .map(|(f, _)| {
+            let lowest = f
+                .weight
+                .normalized
+                .iter()
+                .copied()
+                .fold(f64::INFINITY, f64::min);
+            (
+                f.frame_id,
+                format!("channel weight {lowest:.3} below the minimum weight {min_weight:.3}"),
+            )
+        })
+        .collect()
+}
+
+/// Marks the weight floor's drops excluded, in `rc.measured` and in their run rows ([`exclude_frame_and_persist`]),
+/// once integration has returned.
+fn persist_weight_floor_drops(
+    rc: &mut RunContext,
+    group: &IntegrationGroup,
+    drops: Vec<(i64, String)>,
+) -> Result<(), RunError> {
+    for (frame_id, reason) in drops {
+        tracing::info!(
+            run_id = rc.run_id,
+            group_key = %group.key,
+            frame_id,
+            reason = %reason,
+            "frame excluded by the integration weight floor"
+        );
+        exclude_frame_and_persist(rc, group, frame_id, reason)?;
+    }
+    Ok(())
+}
+
 /// Build one [`SummaryFrame`] from a frame's whole stage 3-5 outcome plus,
 /// once integration has run, its `rejected_fraction` (`None` for anything
 /// integration never actually combined — excluded before it ever ran, or
-/// dropped by `integrate_group`'s OWN min-weight floor, a check independent
-/// of `cfg.selection`'s stage-3 floor; `GroupOutput` reports only a COUNT of
-/// such drops, not which frames, so `included`/`SummaryFrame.included` here
-/// still reflect stage 3-5's decision, not that further drop — a known,
-/// narrow gap, not something any of this task's required tests exercises).
+/// dropped by `integrate_group`'s OWN min-weight floor, which
+/// [`persist_weight_floor_drops`] has already marked excluded in `entry`).
 pub(super) fn summary_frame_for(entry: &MeasuredFrame, rejected_fraction: Option<f64>) -> SummaryFrame {
     let m = entry.measurement.as_ref();
     let mean_channel =
@@ -1429,6 +1481,11 @@ fn process_group_output(
         }
     }
 
+    // The frames the integration's weight floor will drop, decided here by the same rule on the same inputs
+    // `integrate_group` uses, so their rows can be marked excluded once it returns (see `weight_floor_drops`).
+    let floor_drops =
+        weight_floor_drops(&stack_frames, reference_idx, group_integration.min_weight);
+
     // Plan D D1b: the set is cloned out of `rc` (a few KB) so `input` holds no borrow of it.
     let common_stars = rc.common_stars.get(&group.key).cloned();
     // `input` borrowed the STACK_FRAMES built above; when the LN pass
@@ -1612,6 +1669,11 @@ fn process_group_output(
         Err(IntegrationError::Cancelled) => return Err(RunError::Cancelled),
         Err(e) => {
             finish_meter(&mut integrate_meter);
+            // A group the floor left with fewer than 3 frames fails here: its dropped frames say why. Any other
+            // failure is not the floor's, and those rows stay as stage 5 wrote them.
+            if stack_frames.len() - floor_drops.len() < 3 {
+                persist_weight_floor_drops(rc, group, floor_drops)?;
+            }
             let outcome = fail_group(
                 rc,
                 group,
@@ -1643,6 +1705,7 @@ fn process_group_output(
     );
     finish_meter(&mut integrate_meter);
     let integrate_dur = integrate_start.elapsed();
+    persist_weight_floor_drops(rc, group, floor_drops)?;
 
     // B3 (M3 final fix wave, I3): integration itself completed correctly —
     // `rej_set`'s own `failure()` is only ever set by a WRITE fault the
