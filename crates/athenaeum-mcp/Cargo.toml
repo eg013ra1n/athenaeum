@@ -1,6 +1,6 @@
 [package]
 name = "athenaeum-mcp"
-version = "0.7.1"
+version = "0.7.2"
 description = "athenaeum-mcp: the bridge an assistant (an MCP client) starts to reach the running Athenaeum"
 authors = ["you"]
 edition = "2021"
