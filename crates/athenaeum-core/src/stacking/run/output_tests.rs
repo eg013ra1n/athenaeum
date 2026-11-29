@@ -3042,6 +3042,111 @@ fn drizzle_over_a_min_weight_drop_matches_the_kept_frames_exact_weighted_mean() 
     );
 }
 
+/// 2026-11-29 desktop smoke (set 231, a trailed OSC frame): a frame `integrate_group`'s own weight floor drops reads
+/// excluded, with the floor's reason, in its run row and in the run summary; the Frames table and Blink read the row.
+/// Before, the row kept stage 5's `included = 1` and the frame showed Included beside a master that does not hold it.
+/// The seeding is `drizzle_over_a_min_weight_drop_matches_the_kept_frames_exact_weighted_mean`'s, without drizzle.
+#[test]
+fn a_frame_the_integration_weight_floor_drops_reads_excluded_in_its_row() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db_path = tmp.path().join("catalog.db");
+    let ctx = Arc::new(ServiceContext::new_for_tests(db_path.clone()));
+
+    let fixture_conn = rusqlite::Connection::open(&db_path).expect("open fixture connection");
+    let fixture = test_fixtures::frame_set_with_conn(fixture_conn, SET_NAME);
+
+    // Frame 1's weight (== exptime under `WeightMode::Exposure`) sits far below the floor of 0.005.
+    let exptimes = [60.0f64, 0.001, 30.0, 15.0, 7.5];
+    let mut light_ids = Vec::new();
+    for (i, &exptime) in exptimes.iter().enumerate() {
+        let stem = format!("f{i}");
+        let date_obs = date_obs_at(i);
+        let spec = LightSpec {
+            stem: &stem,
+            instrume: "cam",
+            filter: None,
+            binning: 1,
+            width: STAR_FIELD_WIDTH,
+            height: STAR_FIELD_HEIGHT,
+            exptime,
+            date_obs: &date_obs,
+            bayerpat: None,
+            write_file: true,
+        };
+        let stars = shifted_stars(0.0, 0.0);
+        let (id, _path) =
+            test_fixtures::add_light_with_field(&fixture, &spec, &stars, 600.0, 2.0, 100 + i as u64);
+        light_ids.push(id);
+    }
+
+    let working = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    crate::db::set_setting(
+        &fixture.conn,
+        crate::settings::keys::STACKING_WORKING_DIR,
+        working.path().to_str().unwrap(),
+    )
+    .unwrap();
+    crate::db::set_setting(
+        &fixture.conn,
+        crate::settings::keys::STACKING_OUTPUT_DIR,
+        output.path().to_str().unwrap(),
+    )
+    .unwrap();
+    test_fixtures::add_master_dark_and_flat(&fixture, &light_ids, STAR_FIELD_WIDTH, STAR_FIELD_HEIGHT);
+
+    let mut cfg = StackingConfig::default();
+    // One group over the 0.001 s .. 60 s spread (grouping compares exposures to the cluster's first value).
+    cfg.grouping.exposure_tolerance_sec = 100.0;
+    cfg.measurement.weight_mode = WeightMode::Exposure;
+    // Stage 3 keeps frame 1, so it reaches `integrate_group`'s own floor.
+    cfg.selection.min_weight_fraction = 0.0;
+
+    let started = start_stacking(
+        ctx.clone(),
+        Arc::new(NullEmitter),
+        &PathPolicy::AllowAll,
+        "test".to_string(),
+        StackSubject::FrameSet(fixture.set_id),
+        Some(cfg),
+        None,
+    )
+    .expect("start should succeed");
+    wait_for_run(&ctx, started.run_id);
+
+    let row = crate::db::stacking::get_run(&fixture.conn, started.run_id).unwrap().unwrap();
+    assert_eq!(row.status, "done", "{row:?}");
+    let summary: RunSummary = serde_json::from_str(row.summary_json.as_deref().unwrap()).unwrap();
+    assert_eq!(summary.groups.len(), 1, "{:?}", summary.groups);
+    let group_summary = &summary.groups[0];
+    let stats = group_summary.stats.as_ref().expect("group stats recorded");
+    assert_eq!(stats.dropped_below_min_weight, 1, "{stats:?}");
+    assert_eq!(stats.included, 4, "{stats:?}");
+
+    let dropped = light_ids[1];
+    let reason_ok = |r: Option<&str>| r.is_some_and(|r| r.contains("below the minimum weight 0.005"));
+
+    let summary_frame = group_summary
+        .frames
+        .iter()
+        .find(|f| f.frame_id == dropped)
+        .expect("the dropped frame is in the summary");
+    assert!(!summary_frame.included, "{summary_frame:?}");
+    assert!(reason_ok(summary_frame.exclusion_reason.as_deref()), "{summary_frame:?}");
+
+    let rows = crate::db::stacking::list_frame_rows(&fixture.conn, started.run_id).unwrap();
+    assert_eq!(rows.len(), 5, "{rows:?}");
+    for r in &rows {
+        if r.frame_id == dropped {
+            assert!(!r.included, "{r:?}");
+            assert!(reason_ok(r.exclusion_reason.as_deref()), "{r:?}");
+        } else {
+            assert!(r.included, "a kept frame stays included: {r:?}");
+            assert_eq!(r.exclusion_reason, None, "{r:?}");
+        }
+    }
+}
+
 /// Ruling R-M3-17 v2 (spec §4.4): the set's reference — here manually
 /// pinned to `f0`, the brightest-WEIGHTED frame — anchors REGISTRATION
 /// only. The group's NORMALIZATION anchor is chosen sky-penalized

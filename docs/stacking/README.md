@@ -1909,6 +1909,11 @@ in the reference rules. The command count is 331 (three added: `clear_frame_set_
     meridian-flipped frame (`aligned_flipped`) has its aligned frame too.
   - A frame cut by the weight floor after Register keeps `reg_status = aligned` and stays `available`. A `skipped` frame is
     `notRegistered` even when an earlier run left an artifact for it: that file is not this run's.
+  - A frame Integrate's own floor drops (`integration.minWeight` against the frame's LOWEST channel weight, the reference
+    exempt) is marked excluded in `rc.measured` and its run row once Integrate returns, with the reason `channel weight
+    W below the minimum weight M` (`run/output.rs::weight_floor_drops`, the same `included_after_min_weight` call on the
+    same inputs; 2026-11-29, a trailed OSC frame whose G and B planes fitted no star read Included beside a `3x` master).
+    It keeps `reg_status = aligned` and stays `available`.
   - A cached file counts as fresh only while its row's hash is current, the file has the size the row recorded and its
     modification time is within 2 s of the row's (`stacking::plan::file_matches_identity`, one stat; file identity FI-2
     amended by FI-11), so the gate and every cache hit in the run agree, and Blink uses the same helper. A row without a
