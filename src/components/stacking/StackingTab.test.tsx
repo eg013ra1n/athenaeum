@@ -29,9 +29,11 @@ vi.mock('./PipelineBoard', () => ({
     progress?: { runId: number };
     outcome?: { runId: number };
     onToggleDrizzle: (checked: boolean) => void;
+    onSelectStage: (stage: string) => void;
   }) => (
     <div data-testid="board" data-run={p.progress?.runId ?? ''} data-outcome={p.outcome?.runId ?? ''}>
       <button type="button" onClick={() => p.onToggleDrizzle(true)}>edit config</button>
+      <button type="button" onClick={() => p.onSelectStage('register')}>select register</button>
     </div>
   ),
 }));
@@ -216,6 +218,22 @@ function setExcludedVia(file: string, action: 'Exclude' | 'Include') {
 }
 
 describe('StackingTab for a frame set', () => {
+  // Issue #28: at `lg` the inspector fills the board column's height and scrolls on its own, so a long stage never
+  // pushes the Frames table down; another stage starts at the top of that scroller.
+  it('scrolls the inspector on its own and starts another stage at its top', async () => {
+    await mount(frameSetTab(7));
+
+    const scroller = screen.getByTestId('stage-inspector-scroll');
+    expect(scroller).toHaveClass('lg:absolute', 'lg:inset-0', 'lg:overflow-y-auto');
+    expect(scroller).toContainElement(screen.getByTestId('inspector'));
+    expect(scroller.parentElement).toHaveClass('lg:relative', 'lg:min-h-[28rem]');
+
+    scroller.scrollTop = 240;
+    fireEvent.click(screen.getByRole('button', { name: 'select register' }));
+    await advance(0);
+    expect(scroller.scrollTop).toBe(0);
+  });
+
   it('loads the stored config, then the presets, then the plan built from that config', async () => {
     await mount(frameSetTab(7));
 

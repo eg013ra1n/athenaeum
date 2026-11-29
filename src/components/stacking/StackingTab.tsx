@@ -138,6 +138,12 @@ export function StackingTab({ subject, onReferenceChanged }: StackingTabProps) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedStage, setSelectedStage] = useState<BoardStage>(readSelectedStage);
+  // The inspector scrolls on its own at `lg` and up (issue #28): another stage starts at its top, not at the
+  // offset the previous stage was scrolled to.
+  const inspectorScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (inspectorScrollRef.current) inspectorScrollRef.current.scrollTop = 0;
+  }, [selectedStage]);
   const [starting, setStarting] = useState(false);
   const [rerunMenuOpen, setRerunMenuOpen] = useState(false);
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
@@ -1326,7 +1332,10 @@ export function StackingTab({ subject, onReferenceChanged }: StackingTabProps) {
           </div>
         </div>
 
-        <div className="lg:w-[38%] min-w-0 space-y-2">
+        {/* `lg` and up: the row's height is the board column's (at least 28rem), and the inspector fills that height
+         *  and scrolls on its own, so a long stage (Measure) never pushes the Frames table below the Groups card
+         *  (issue #28). Below `lg` the inspector folds under the board and grows with its content, as before. */}
+        <div className="lg:w-[38%] lg:relative lg:min-h-[28rem] min-w-0 space-y-2">
           {/* Below `lg` only: a summary button naming the selected stage,
            *  toggling the panel below it — `lg` and up hides this button
            *  entirely and the panel is always shown (Task 2/3's original
@@ -1342,7 +1351,11 @@ export function StackingTab({ subject, onReferenceChanged }: StackingTabProps) {
             {inspectorCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
             {stageLabel(selectedStage, mode)}
           </button>
-          <div className={`${inspectorCollapsed ? 'hidden' : 'block'} lg:block`}>
+          <div
+            ref={inspectorScrollRef}
+            data-testid="stage-inspector-scroll"
+            className={`${inspectorCollapsed ? 'hidden' : 'block'} lg:block lg:absolute lg:inset-0 lg:overflow-y-auto lg:rounded-lg`}
+          >
             <StageInspector
               stage={selectedStage}
               config={draftConfig}
