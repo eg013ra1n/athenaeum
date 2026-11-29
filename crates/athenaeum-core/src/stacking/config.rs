@@ -1487,7 +1487,9 @@ mod tests {
                 "1a598ed663844a86".to_string(),
                 "e6c1ddfad3f06299".to_string(),
                 // 2026-11-02 Plan D DF-a (main merged into plan-d): rejection defaults to `local` (pcores Task 1, OD-1a), which the normalization subtree folds; was "f37aa67a46c48a56". The measurement, registration and calibration literals stand.
-                "3e2dfb49bb8448fb".to_string(),
+                // 2026-11-29 starloom 0.3.0: LN_MODEL_VERSION 5 (the LN reference is combined by the exact LAD line), which
+                // the normalization subtree folds; was "3e2dfb49bb8448fb". The other literals stand.
+                "8655257977c4d584".to_string(),
                 "9653a478603091dc".to_string(),
             ),
             "version, measurement, registration, normalization, calibration"
@@ -2233,10 +2235,13 @@ mod tests {
     #[test]
     fn every_preset_stage_subtree_is_pinned() {
         // (preset, calibration, measurement, registration, normalization)
+        // 2026-11-29 starloom 0.3.0: LN_MODEL_VERSION 5 moves every preset's normalization literal (was Default
+        // 135f0143c278b3e6, FastPreview 06ab9d4517b16ba5, MaximumQuality eed22cdb5e2a2d25); starloom's
+        // `pipeline/config.rs` pins the same three.
         let expected = [
-            ("Default", "0f3177998fbce0da", "3e6550bbf1c99012", "0a4a72469833a578", "135f0143c278b3e6"),
-            ("FastPreview", "0f3177998fbce0da", "3e6550bbf1c99012", "e8bf9794120c4ab5", "06ab9d4517b16ba5"),
-            ("MaximumQuality", "0f3177998fbce0da", "3e6550bbf1c99012", "dd272ff14698a2da", "eed22cdb5e2a2d25"),
+            ("Default", "0f3177998fbce0da", "3e6550bbf1c99012", "0a4a72469833a578", "384661a9762b9367"),
+            ("FastPreview", "0f3177998fbce0da", "3e6550bbf1c99012", "e8bf9794120c4ab5", "fedefb0a9bcdf90f"),
+            ("MaximumQuality", "0f3177998fbce0da", "3e6550bbf1c99012", "dd272ff14698a2da", "1f60474b65cd8ae2"),
         ];
         for ((name, p), (pinned_name, cal, mea, reg, nrm)) in every_preset().into_iter().zip(expected) {
             assert_eq!(name, pinned_name);

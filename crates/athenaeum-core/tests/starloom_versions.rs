@@ -27,7 +27,7 @@ use starloom::stacking::register::align::ALIGN_VERSION;
 fn starloom_versions_are_the_accepted_ones() {
     let accepted = "a starloom bump changed this version: accept it on purpose (spec SL-19)";
     assert_eq!(ALIGN_VERSION, 1, "ALIGN_VERSION: {accepted}");
-    assert_eq!(LN_MODEL_VERSION, 4, "LN_MODEL_VERSION: {accepted}");
+    assert_eq!(LN_MODEL_VERSION, 5, "LN_MODEL_VERSION: {accepted}");
     assert_eq!(SNR_GAIN_VERSION, 2, "SNR_GAIN_VERSION: {accepted}");
     assert_eq!(DRIZZLE_KERNEL_VERSION, 2, "DRIZZLE_KERNEL_VERSION: {accepted}");
     assert_eq!(PASS1_ARTIFACT_VERSION, 1, "PASS1_ARTIFACT_VERSION: {accepted}");
@@ -41,8 +41,8 @@ fn starloom_versions_are_the_accepted_ones() {
 fn starloom_signal_versions_are_the_accepted_ones() {
     let accepted =
         "a starloom bump changed this signal version: accept it on purpose (spec SL-19); no cache keys this stage";
-    assert_eq!(INTEGRATE_VERSION, 1, "INTEGRATE_VERSION: {accepted}");
-    assert_eq!(ENGINE_VERSION, 1, "ENGINE_VERSION: {accepted}");
+    assert_eq!(INTEGRATE_VERSION, 2, "INTEGRATE_VERSION: {accepted}");
+    assert_eq!(ENGINE_VERSION, 2, "ENGINE_VERSION: {accepted}");
 }
 
 #[cfg(feature = "solver")]

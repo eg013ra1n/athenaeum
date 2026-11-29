@@ -9097,13 +9097,14 @@ mod tests {
         // 2026-11-08 frame-level cache Task 1 (spec §5.2): the calibration hash writes a constant grouping tolerance (2.0), so the `custom` line (tolerance 5.0) moves calib, meas, reg and ln (was calib=2b725e5e99c87f49 meas=17be943a8f9c2671 reg=be7daf8c36663781 ln=d182aadf14a27b04); every other line and ln_ref, ln_cal are UNCHANGED.
         // 2026-11-08 frame-level cache Task 11 (spec §5.8, owner ruling; no truth bar run): measurement.maxStars default 24576 -> 9000 moves meas, reg, ln_ref, ln and ln_cal on every line (no line sets maxStars; calib is UNCHANGED). Was default: meas=cc923a65f1b367d7 reg=511225ffae14780f ln_ref=782cf447acae6ace ln=eda6a3f8d83f669c ln_cal=23f55e28c19f3459; fastPreview: meas=cc923a65f1b367d7 reg=f7e86b4f84ea0e62 ln_ref=500204de9b22c23d ln=3212a35f2a771db1 ln_cal=1ed2edc9d7ff5dcb; maximumQuality: meas=cc923a65f1b367d7 reg=cb8b5afc0aaeb3b4 ln_ref=364ed4c8ffba6878 ln=ec1a338d219d6364 ln_cal=86f453747dcafe8b; custom: meas=cc923a65f1b367d7 reg=c93dfd9d2706c88a ln_ref=364ed4c8ffba6878 ln=0a21b864ed61cc65 ln_cal=86f453747dcafe8b.
         // 2026-11-13 file identity T4b (FI-1, FI-3): the stage-1 hash folds the light's sample (`Sampled { file_id: 42, size: 123_456, sample: "0000000000004242" }`) and the masters' `<size>|sample:<hash>` (`100|sample:00000000000000d1`, `200|sample:00000000000000f1`), no path and no modification time - calib, meas, reg and ln move on all four lines; ln_ref and ln_cal are UNCHANGED (their calls feed no calibration hash). Was default: calib=f3cf4be2b2178358 meas=5756f9b3d472fa3d reg=9ac6df63dfa5ae4e ln=849de3ee29964d01; fastPreview: calib=f3cf4be2b2178358 meas=5756f9b3d472fa3d reg=17e61b01965e78e7 ln=72bb3c10827ed22d; maximumQuality: calib=f3cf4be2b2178358 meas=5756f9b3d472fa3d reg=09b2251a3179e3cb ln=461c9d22cc1aebf4; custom: calib=f3cf4be2b2178358 meas=5756f9b3d472fa3d reg=04d832dd79a15511 ln=27c111578b301060.
+        // 2026-11-29 starloom 0.3.0: LN_MODEL_VERSION 5 (the LN reference is combined by the exact LAD line) - ln_ref, ln and ln_cal move on all four lines; calib, meas and reg are UNCHANGED. Was default: ln_ref=caec6041e0b648d2 ln=fb1839b30a95cbc5 ln_cal=8936f0c89b6aa4fc; fastPreview: ln_ref=1758b268745bb40f ln=d0d8958bb371a269 ln_cal=1d604dd931ee4992; maximumQuality: ln_ref=0c672a29f5110c04 ln=e632ac38c6d1c157 ln_cal=94dac0d536f3b975; custom: ln_ref=0c672a29f5110c04 ln=8da6b7e103b70be4 ln_cal=94dac0d536f3b975.
         assert_eq!(
             got,
             vec![
-                "default: calib=b97f2367124df347 meas=ef39603a2fcbfabd reg=06e83acd94f47150 ln_ref=caec6041e0b648d2 ln=fb1839b30a95cbc5 ln_cal=8936f0c89b6aa4fc",
-                "fastPreview: calib=b97f2367124df347 meas=ef39603a2fcbfabd reg=e02b51bf4eee8407 ln_ref=1758b268745bb40f ln=d0d8958bb371a269 ln_cal=1d604dd931ee4992",
-                "maximumQuality: calib=b97f2367124df347 meas=ef39603a2fcbfabd reg=f3a8eb9773eafd3f ln_ref=0c672a29f5110c04 ln=e632ac38c6d1c157 ln_cal=94dac0d536f3b975",
-                "custom: calib=b97f2367124df347 meas=ef39603a2fcbfabd reg=4a285d1528435c11 ln_ref=0c672a29f5110c04 ln=8da6b7e103b70be4 ln_cal=94dac0d536f3b975",
+                "default: calib=b97f2367124df347 meas=ef39603a2fcbfabd reg=06e83acd94f47150 ln_ref=a456c2865a214a2e ln=5e4b08912a0a7527 ln_cal=0563f9454f34da01",
+                "fastPreview: calib=b97f2367124df347 meas=ef39603a2fcbfabd reg=e02b51bf4eee8407 ln_ref=8869623988c48c36 ln=aee8c5c05c206dca ln_cal=be3523a1076124a1",
+                "maximumQuality: calib=b97f2367124df347 meas=ef39603a2fcbfabd reg=f3a8eb9773eafd3f ln_ref=304ce7ac577238da ln=edffa821a2aea880 ln_cal=fce13f2a341d4fc9",
+                "custom: calib=b97f2367124df347 meas=ef39603a2fcbfabd reg=4a285d1528435c11 ln_ref=304ce7ac577238da ln=cd1844cfbdf246b5 ln_cal=fce13f2a341d4fc9",
             ]
         );
         // Plan 6b-2 C2: the four wave-6 fields at non-default values move no
@@ -9181,7 +9182,8 @@ mod tests {
         // 2026-11-03 re-recorded, robust quad seed RQ-5 (ALIGN_VERSION 1; was "532bfea1cac2d7b4"): `ln` is computed from `reg`.
         // 2026-11-08 frame-level cache Task 11 (spec §5.8, owner ruling; no truth bar run): was "eda6a3f8d83f669c".
         // 2026-11-13 file identity T4b: was "849de3ee29964d01".
-        assert_eq!(ln, "fb1839b30a95cbc5");
+        // 2026-11-29 starloom 0.3.0: LN_MODEL_VERSION 5; was "fb1839b30a95cbc5".
+        assert_eq!(ln, "5e4b08912a0a7527");
     }
 
     #[test]
