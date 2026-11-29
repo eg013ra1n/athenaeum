@@ -191,3 +191,29 @@ export function writeSelectedRunId(key: SubjectKey, runId: number): void {
     console.warn('[stackingPrefs] write selected run failed:', err);
   }
 }
+
+const STACKING_SHOWN_FINISHED_RUN_KEY_PREFIX = 'athenaeum.stacking.shownFinishedRun.';
+
+/** The last finished run the Results panel switched to by itself for the subject `key` (`null` when none). A run
+ *  that finishes takes the selection once (2026-11-29: the panel kept the older run on screen); after that the
+ *  user's own choice is remembered as before. */
+export function readShownFinishedRunId(key: SubjectKey): number | null {
+  try {
+    const raw = localStorage.getItem(`${STACKING_SHOWN_FINISHED_RUN_KEY_PREFIX}${key}`);
+    if (raw === null || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  } catch (err) {
+    console.warn('[stackingPrefs] read shown finished run failed:', err);
+    return null;
+  }
+}
+
+/** Persist that the Results panel switched to the finished run `runId` for the subject `key`. */
+export function writeShownFinishedRunId(key: SubjectKey, runId: number): void {
+  try {
+    localStorage.setItem(`${STACKING_SHOWN_FINISHED_RUN_KEY_PREFIX}${key}`, String(runId));
+  } catch (err) {
+    console.warn('[stackingPrefs] write shown finished run failed:', err);
+  }
+}

@@ -16,7 +16,7 @@ import type {
   SummaryGroup,
   WorkUsage,
 } from '../../types/stacking';
-import { readSelectedRunId, writeSelectedRunId } from './stackingPrefs';
+import { readSelectedRunId, readShownFinishedRunId, writeSelectedRunId, writeShownFinishedRunId } from './stackingPrefs';
 import { subjectKey, type StackSubject } from './subject';
 import { useStackingSubjectApi } from './useStackingSubjectApi';
 import { ProvenanceModal } from './ProvenanceModal';
@@ -457,6 +457,9 @@ export function ResultsPanel({ subject, running, onSelectedRunDetailChange }: Re
 
   const stackKey = subjectKey(subject);
   const lastOutcomeRunId = lastOutcome.get(stackKey)?.runId;
+  // Read by `fetchRuns` without making it a dependency: its own effect already re-runs on a new outcome.
+  const lastOutcomeRunIdRef = useRef(lastOutcomeRunId);
+  lastOutcomeRunIdRef.current = lastOutcomeRunId;
 
   const runsSeqRef = useRef(0);
   const fetchRuns = useCallback(async () => {
@@ -466,6 +469,14 @@ export function ResultsPanel({ subject, running, onSelectedRunDetailChange }: Re
       if (seq !== runsSeqRef.current) return; // superseded by a later call
       setRuns(list);
       setRunsError(null);
+      // A run of this subject that finished since the panel last switched to one takes the selection once: the run
+      // the user just started is the one to see. After that, the user's own choice stands.
+      const finished = lastOutcomeRunIdRef.current;
+      if (finished != null && finished !== readShownFinishedRunId(stackKey) && list.some((r) => r.run.id === finished)) {
+        writeShownFinishedRunId(stackKey, finished);
+        setSelectedRunId(finished);
+        return;
+      }
       setSelectedRunId((prev) => {
         if (prev != null && list.some((r) => r.run.id === prev)) return prev;
         const remembered = readSelectedRunId(stackKey);
