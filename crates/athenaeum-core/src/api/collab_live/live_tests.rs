@@ -689,13 +689,29 @@ async fn a_reconnect_beats_at_once_while_the_feed_worker_is_stuck() {
 
 /// Fix round 2 (M-1): a run that panics every time fails its fetches —
 /// they back off — instead of re-queuing them at once into a spin.
+///
+/// The bound is the frame back-off's (`collab::live::backoff`): retry n
+/// waits U[0, 2^(n-1) s], at least 100 ms — at most 1 s, 2 s, 4 s, … So
+/// 3 s hold 3 or 4 runs as a rule; 2·10⁶ simulated windows (no start
+/// delay, no loop time) never held more than 8. Thirteen need twelve waits
+/// summing under 3 s, below 3¹⁰/2⁶⁵ ≈ 2·10⁻¹⁵ (waits 3 to 12 each under
+/// 3 s). Only a back-off cleared from outside gets there: Sync now clears
+/// every back-off in the process (`reset_all`, P26), and each clear starts
+/// the frame at once and restarts its back-off at 1 s. A concurrent test's
+/// Sync now did it on the Windows runner (pipeline 520, 13 runs), so the
+/// counted window holds `RESET_ALL_TEST_SERIAL` like every other test that
+/// counts a back-off's attempts.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_run_that_keeps_panicking_backs_its_fetches_off() {
     let w = ts::two_instances().await;
+    let serial = crate::collab::live::backoff::RESET_ALL_TEST_SERIAL
+        .lock()
+        .await;
     crate::api::collab_live::executor::test_hooks::panic_every_run(&w.b.root);
     let uuids = w.a_publishes(1).await;
     tokio::time::sleep(Duration::from_secs(3)).await;
     let panics = crate::api::collab_live::executor::test_hooks::stop_run_panics(&w.b.root);
+    drop(serial);
     // full-jitter back-off from 1 s: a handful in 3 s, never a spin
     assert!((1..=12).contains(&panics), "{panics} runs panicked in 3 s");
     w.b.wait_state(&uuids[0], LocalState::Held, Duration::from_secs(90))
