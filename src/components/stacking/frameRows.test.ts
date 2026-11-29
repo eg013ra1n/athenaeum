@@ -225,6 +225,44 @@ describe('buildFrameRows for a frame set', () => {
     expect(rows[1]).toMatchObject({ key: '102', filename: 'b.fit', groupKey: null, weight: null, fwhmPx: null });
   });
 
+  // 2026-11-29 desktop smoke (set 194): a group skipped for too few frames kept its frame "Included", though no
+  // master holds it. A kept frame of a group that ended without a master reads the group's outcome and reason; a
+  // frame with its own exclusion keeps it.
+  it('reads a kept frame of a skipped or failed group as that group outcome, with its reason', () => {
+    const base = detailOf(
+      [
+        runRow({ frameId: 101, groupId: 10 }),
+        runRow({ frameId: 102, groupId: 11 }),
+        runRow({ frameId: 103, groupId: 10, included: false, exclusionReason: 'low weight' }),
+        runRow({ frameId: 104, groupId: 12, regStatus: 'reference' }),
+      ],
+      null,
+    );
+    const detail = {
+      ...base,
+      groups: [
+        { id: 10, groupKey: 'H-120', status: 'skipped', error: 'fewer than 3 included frames' },
+        { id: 11, groupKey: 'H-300', status: 'failed', error: 'group integration failed: disk full' },
+        { id: 12, groupKey: 'L-mono', status: 'done', error: null },
+      ],
+    } as unknown as typeof base;
+    const rows = buildFrameRows(
+      [light(101, 'a.fit'), light(102, 'b.fit'), light(103, 'c.fit'), light(104, 'd.fit')],
+      detail,
+      null,
+      [],
+      ctxOf(),
+    );
+    expect(rows[0].outcome).toEqual({
+      kind: 'excluded', label: 'Group skipped', tone: 'warning', reason: 'fewer than 3 included frames',
+    });
+    expect(rows[1].outcome).toEqual({
+      kind: 'excluded', label: 'Group failed', tone: 'warning', reason: 'group integration failed: disk full',
+    });
+    expect(rows[2].outcome).toMatchObject({ kind: 'excluded', label: 'Excluded', reason: 'low weight' });
+    expect(rows[3].outcome).toMatchObject({ kind: 'reference', label: 'Reference' });
+  });
+
   it('keeps the run row of a frame the set no longer lists, keyed by its id', () => {
     const detail = detailOf([runRow({ frameId: 55 })], [summaryFrame({ frameId: 55, filename: 'old.fit' })]);
     const rows = buildFrameRows([light(101, 'a.fit')], detail, detail.summary, [], ctxOf());

@@ -18,7 +18,9 @@ const { platform, revealMock } = vi.hoisted(() => ({
 vi.mock('../../utils/platform', () => ({ get isTauri() { return platform.isTauri; }, isMac: false }));
 vi.mock('../../api/desktop', () => ({ revealItemInDir: revealMock }));
 vi.mock('../../contexts/NotificationContext', () => ({ useNotifications: () => ({ notify: vi.fn() }) }));
-vi.mock('../../contexts/StackingContext', () => ({ useStackingContext: () => ({ lastOutcome: new Map() }) }));
+// The run outcomes this app session has seen, by subject key; a test sets one to play a run that just finished.
+const { outcomes } = vi.hoisted(() => ({ outcomes: new Map<string, { runId: number }>() }));
+vi.mock('../../contexts/StackingContext', () => ({ useStackingContext: () => ({ lastOutcome: outcomes }) }));
 
 const CAPTION = 'Coverage map — frames per pixel';
 
@@ -108,6 +110,7 @@ beforeEach(() => {
   platform.isTauri = false;
   revealMock.mockClear();
   try { localStorage.clear(); } catch { /* the panel reads its prefs defensively */ }
+  outcomes.clear();
   URL.createObjectURL = vi.fn(() => 'blob:preview');
   URL.revokeObjectURL = vi.fn();
 });
@@ -322,5 +325,50 @@ describe('ResultsPanel skipped groups', () => {
     mount();
     const option = await screen.findByRole('option', { name: /#5 · .* · failed$/ });
     expect(option.textContent).not.toContain('without a master');
+  });
+});
+
+// 2026-11-29 desktop smoke: a run started from the window finished and the panel kept showing the older run.
+describe('ResultsPanel follows a run that just finished', () => {
+  const runOf = (id: number) => ({ id, status: 'done', startedAt: `2026-11-0${id}T10:00:00Z`, finishedAt: null, error: null });
+
+  function installRuns(ids: number[]) {
+    previews = [];
+    const runs = () => ids.map((id) => ({ run: runOf(id), groupCount: 1, masterPaths: [] }));
+    routeInvoke({
+      get_stacking_runs: runs,
+      get_project_stacking_runs: runs,
+      get_stacking_run: (args: Record<string, unknown> = {}) =>
+        ({ run: runOf(Number(args.runId)), frames: [], groups: [], summary: null }),
+      get_stacking_work_usage: USAGE,
+      get_project_stacking_work_usage: USAGE,
+      get_master_light_preview: () => new Promise(() => undefined),
+    }, () => undefined);
+  }
+
+  const selected = () => (screen.getByRole('combobox') as HTMLSelectElement).value;
+
+  it('switches to the finished run once, then keeps the run the user picks', async () => {
+    // The user looked at run 5 earlier: the panel remembers it.
+    localStorage.setItem('athenaeum.stacking.selectedRun.7', '5');
+    installRuns([6, 5]);
+    outcomes.set('set:7', { runId: 6 });
+    const first = mount(FRAME_SET);
+    await waitFor(() => expect(selected()).toBe('6'));
+
+    // The user goes back to run 5; the next visit keeps it, the finished run is not forced again.
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '5' } });
+    await waitFor(() => expect(selected()).toBe('5'));
+    first.unmount();
+    mount(FRAME_SET);
+    await settle();
+    expect(selected()).toBe('5');
+  });
+
+  it('keeps the remembered run when no run has finished in this session', async () => {
+    localStorage.setItem('athenaeum.stacking.selectedRun.7', '5');
+    installRuns([6, 5]);
+    mount(FRAME_SET);
+    await waitFor(() => expect(selected()).toBe('5'));
   });
 });

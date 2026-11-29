@@ -548,19 +548,24 @@ Branch `solve-verification`. The lab acceptance ran (`docs/platesolving/input-an
 The owed desktop checks run in the Tauri window on a copy of the dev catalog; what passed, with its evidence, is in
 `research/2026-11-29-desktop-smokes-before-0.7.2.md` and was deleted from the entries below. Findings, none fixed:
 
-- **Results stays on the run you looked at last, not the one that just finished.** Set 231 (run #11) and set 182
-  (run #10, 2026-11-29): after a run started from the window finished, the Results selector and the Frames block kept
-  showing the older run until the new one was picked by hand. `ResultsPanel.tsx` `fetchRuns` keeps the previous
-  selection, then the remembered one (`stackingPrefs.readSelectedRunId`), and falls back to the newest only when
-  neither exists; behaviour since 8d027918 (2026-09-09), no test pins it. Whether a finished run should take the
-  selection is the owner's call.
-- **A frame of a group skipped for too few frames reads Included.** Set 194 run #11: the 120 s group of one frame was
-  skipped ("fewer than 3 included frames"), and its frame reads `Included` in the Frames table ("1 / 1 included"); no
-  master holds it. Same class as the weight-floor fix of a2df0b2a.
-- **XISF keyword values keep their XML escapes.** `fits_parser::xisf_keyword_element` stores `attr.value` raw, so
-  `&amp;`, `&lt;`, `&quot;` stay in the catalog: after Camera read `CAMERAID`, one ATR2600C light reads
-  `\\?\usb#vid_0547&amp;pid_13da#…`; an OBJECT `M 42 & M 43` in an XISF file would read `M 42 &amp; M 43`. Fix:
-  `attr.unescape_value()`; rustafits' own XISF reader not checked.
+- **Fixed (branch `fix/smoke-findings`): Results stayed on the run you looked at last.** A run of the subject that
+  finished since the panel last switched to one now takes the selection once (`stackingPrefs`
+  `readShownFinishedRunId`); the user's own pick is remembered after that. Owed: run a set from the window and see
+  Results and the Frames block switch to the new run. Delete this line when it passes.
+- **Fixed (branch `fix/smoke-findings`): a frame of a group that ended without a master read Included.** The Frames
+  table now reads a kept frame of a skipped or failed group as `Group skipped` / `Group failed` with the group's
+  reason, counted under "Excluded by the run" (`frameRows.ts` `runOutcome`, from the group row; the run rows are
+  unchanged). Owed: set 194 run #11 in the window. Delete this line when it passes.
+- **XISF keyword values keep their XML escapes (found 2026-11-29, not fixed).** `fits_parser::xisf_keyword_element`
+  stores the `<FITSKeyword>` attribute raw, so `&amp;`, `&quot;`, `&#49;` stay in the catalog: after Camera read
+  `CAMERAID`, one ATR2600C light reads `\\?\usb#vid_0547&amp;pid_13da#…`; an OBJECT `M 42 & M 43` would read
+  `M 42 &amp; M 43`. The fix needs both readers: rustafits `header` (`header/text.rs` `xisf_keyword_element`, its
+  twin in `header/facts.rs`, the pin "a character reference stays text" in `header/tests.rs`) reads raw on purpose to
+  match the catalog, and `tests/rustafits_header.rs` holds the two equal (inputs `rx-07`, `sk-x09`). The core half
+  (decode as rustafits' image reader does, `normalized_value`, raw text when it does not decode) is on branch
+  `fix/xisf-escapes`, unmerged: with it alone the parity test fails. Owed: the rustafits half, a rustafits release
+  and the pointer bump, then the branch. Side effects to state in its notes: an escaped header's fingerprint changes
+  when the file is parsed again; a value holding `&#10;` would split the stored dump line.
 - **A plane with no fitted star averages in as zero.** The same frame fitted 0 stars in G and B (all refused `trailed`)
   and 4323 in R (none refused as trailed): the Frames table shows FWHM 0.45 px (mean of 1.36, 0, 0) and Seeds 0; the
   card "SNR gain 0.80 / — / —".
@@ -2616,3 +2621,7 @@ lands adds its user-facing lines here, in engineering wording; the next release 
 - **A frame the integration leaves out reads Excluded (2026-11-29).** A frame Integrate drops below the minimum weight
   (for example a trailed colour frame whose green and blue fitted no star) now reads Excluded, with the reason, in the
   Stacking tab's Frames table and in Blink; before, it read Included while the master did not hold it.
+- **Stacking Results follow the run that just finished (2026-11-29).** When a stack finishes, the Results panel and
+  the Frames table switch to it; before, they kept showing the run you had looked at last.
+- **Frames of a group without a master (2026-11-29).** A frame of a group that was skipped (fewer than 3 frames) or
+  failed now reads `Group skipped` / `Group failed` with the reason in the Frames table, not Included.

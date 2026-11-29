@@ -172,9 +172,13 @@ const REG_FAILED_PREFIX = 'registration failed: ';
  *  failure first (a failed-registration frame is always also `included =
  *  false` — `crates/athenaeum-core/src/stacking/run.rs`'s registration-failure
  *  branch sets both together — so checking `included` first would relabel it a
- *  generic exclusion and lose the more specific reason), then the run's
- *  reference, then any other exclusion, else included. */
-function runOutcome(runRow: StackingRunFrameRow, run: RunFrameData['run']): Outcome {
+ *  generic exclusion and lose the more specific reason), then a frame the run
+ *  kept whose GROUP ended without a master (skipped or failed: no master holds
+ *  the frame, so it is not "Included"; it counts as excluded by the run, with
+ *  the group's reason), then the run's reference, then any other exclusion,
+ *  else included. */
+function runOutcome(runRow: StackingRunFrameRow, detail: RunFrameData): Outcome {
+  const run = detail.run;
   if (runRow.regStatus === 'failed') {
     const reason = runRow.exclusionReason;
     return {
@@ -182,6 +186,15 @@ function runOutcome(runRow: StackingRunFrameRow, run: RunFrameData['run']): Outc
       label: 'Reg failed',
       tone: 'error',
       reason: reason != null && reason.startsWith(REG_FAILED_PREFIX) ? reason.slice(REG_FAILED_PREFIX.length) : reason,
+    };
+  }
+  const group = runRow.included ? detail.groups.find((g) => g.id === runRow.groupId) : undefined;
+  if (group && (group.status === 'skipped' || group.status === 'failed')) {
+    return {
+      kind: 'excluded',
+      label: group.status === 'skipped' ? 'Group skipped' : 'Group failed',
+      tone: 'warning',
+      reason: group.error,
     };
   }
   if (runRow.regStatus === 'reference') {
@@ -267,7 +280,7 @@ export function buildFrameRows(
       transparencyLoss: lightRef?.transparency.lossMag ?? null,
       transparencyReason: lightRef?.transparency.reason ?? null,
       ...runMetrics(runRow, s),
-      outcome: runRow && detail ? runOutcome(runRow, detail.run) : null,
+      outcome: runRow && detail ? runOutcome(runRow, detail) : null,
       outOfNextRun: excludedSet.has(frameId),
       editable: true,
       unavailable: null,
@@ -332,7 +345,7 @@ export function buildProjectFrameRows(
     // stacked here.
     const outcome: Outcome | null =
       runRow && detail
-        ? runOutcome(runRow, detail.run)
+        ? runOutcome(runRow, detail)
         : p.reason != null
           ? { kind: 'notStackable', label: 'Not stackable here', tone: 'warning', reason: p.reason }
           : null;
@@ -378,7 +391,7 @@ export function buildProjectFrameRows(
         transparencyLoss: null,
         transparencyReason: null,
         ...runMetrics(runRow, s),
-        outcome: detail ? runOutcome(runRow, detail.run) : null,
+        outcome: detail ? runOutcome(runRow, detail) : null,
         outOfNextRun: excluded.has(key),
         editable: false,
         unavailable: null,
