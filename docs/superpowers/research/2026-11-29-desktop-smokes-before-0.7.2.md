@@ -24,7 +24,7 @@ IMAGETYP / OBJECT blanked, one set-221 frame with a `MY-TEMP` card.
 
 ## Findings
 
-- **A frame dropped by the minimum weight still reads Included.** Set 231 frame `…01-25-40` is trailed (long vertical
+- **A frame dropped by the minimum weight still reads Included** (fixed the same day in a2df0b2a; re-checked in the window: run #11 shows it Excluded with "channel weight 0.000 below the minimum weight 0.005", chips "Included 3 · Excluded by the run 1"). Set 231 frame `…01-25-40` is trailed (long vertical
   trails in Blink; Analysis says `Trailed`). Integrate dropped it (`droppedBelowMinWeight: 1`, the master is `3x`, the
   card says "3 frames"), but `stacking_run_frames.included = 1`, and the Frames table and Blink show it `Included` with
   "Included 4 · Excluded by the run 0".
