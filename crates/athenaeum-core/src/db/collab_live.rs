@@ -911,7 +911,13 @@ mod tests {
 
     /// Two threads on two connections to one file database, started
     /// together: the single-statement counter never hands out a sequence
-    /// twice (a read-then-write would, under this interleaving).
+    /// twice (a read-then-write would, under this interleaving). Each call
+    /// runs in a `BEGIN IMMEDIATE` transaction, as every production caller
+    /// does (`holdings.rs`, `record_claim_change`'s callers): the statement
+    /// reads before it writes, and on a bare autocommit connection that
+    /// read-to-write upgrade can fail at once with "database is locked"
+    /// instead of waiting the busy timeout (seen on the Linux runner,
+    /// 2026-11-30).
     #[test]
     fn next_report_seq_never_repeats_under_concurrent_connections() {
         let dir = tempfile::tempdir().unwrap();
@@ -929,7 +935,16 @@ mod tests {
                     c.busy_timeout(std::time::Duration::from_secs(10)).unwrap();
                     barrier.wait();
                     (0..100)
-                        .map(|_| next_report_seq(&c).unwrap())
+                        .map(|_| {
+                            let tx = rusqlite::Transaction::new_unchecked(
+                                &c,
+                                rusqlite::TransactionBehavior::Immediate,
+                            )
+                            .unwrap();
+                            let seq = next_report_seq(&tx).unwrap();
+                            tx.commit().unwrap();
+                            seq
+                        })
                         .collect::<Vec<i64>>()
                 })
             })
