@@ -2606,3 +2606,5 @@ lands adds its user-facing lines here, in engineering wording; the next release 
 - **A frame the integration leaves out reads Excluded (2026-11-29).** A frame Integrate drops below the minimum weight
   (for example a trailed colour frame whose green and blue fitted no star) now reads Excluded, with the reason, in the
   Stacking tab's Frames table and in Blink; before, it read Included while the master did not hold it.
+- **Stacking tab layout (issue #28, 2026-11-29).** The Frames table sits right under the Groups card whatever stage is
+  open: a long stage's settings (Measure) scroll inside their own panel instead of pushing the table down.

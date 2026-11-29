@@ -78,7 +78,7 @@ export function StageInspector({
   };
 
   return (
-    <div className="bg-surface-elevated rounded-lg p-4 h-full">
+    <div className="bg-surface-elevated rounded-lg p-4 min-h-full">
       <h4 className="text-sm font-medium text-content mb-3">{`${STAGE_NUMBER[stage]} · ${stageLabel(stage, board)}`}</h4>
       {stage === 'masters' && <MastersPanel plan={plan} />}
       {stage === 'calibrate' &&
