@@ -533,40 +533,49 @@ review; what is missing is a human running the flow on real data.
 
 Branch `solve-verification`. The lab acceptance ran (`docs/platesolving/input-and-acceptance-gates.md`); what no test or lab run did:
 
-- **The pane's number on a fresh solve** (plan task A3, Step 5 was not run). In `npm run tauri dev` on the dev catalog,
-  solve one frame: the metadata pane's plate-solve block reads `Confidence: odds 10^N to 1` and `Inliers: m / N_R` with a
-  real denominator (not `m / 0`); a frame stored before the change shows a dash for the odds. Refuse one on purpose (a wrong
-  scale hint) and read the batch panel: `NOT_CONFIDENT` and `TOO_FEW_MATCHED` show as warnings, the text names the check.
+- **A refusal on purpose** (the pane's odds and inliers passed 2026-11-29,
+  `research/2026-11-29-desktop-smokes-before-0.7.2.md`). Refuse one frame with a wrong scale hint and read the batch
+  panel: `NOT_CONFIDENT` and `TOO_FEW_MATCHED` show as warnings, the text names the check.
+- **Finding, a good frame that does not solve.** Set 231 `…04-45-52…0056` (5449 stars fitted, the stack's reference) is
+  refused `MATCH_STARVED` blind and with the header hint; the funnel keeps `sel=72` of 600 (`sel=361` on `…01-25-40`).
+  The assistant's solve plan hints with the header RA/DEC (90° off here) while a window solve runs blind. Same note.
 - **One stacking set re-solving once under recipe 3.** Run a set whose solves are cached as SOLVED: the first run solves
   its frames again (the solver identity moved), the second run reads the cache. Every frame that solved before still solves.
 
-### Starloom phase 0 — the stacking kernel lives in `crates/starloom` (2026-11-22)
+### Desktop smokes on a catalog copy — findings (2026-11-29)
 
-Branch `starloom-p0` (spec `docs/superpowers/specs/2026-11-22-starloom-extraction-design.md`). Identity on real data was proven
-through the web host (set 204 masters, registration rows, LN files, calibrated frames, measure and the OSC XISF run: 0 differences against `main`). Owed by hand:
-- **A stack run in the desktop window.** In `npm run tauri dev` on the dev catalog, stack one small set (a few lights, one
-  group): the run completes and the master opens in the viewer. The same core path ran end to end through `athenaeum-web`
-  byte-identical; this is the desktop-only check.
+The owed desktop checks run in the Tauri window on a copy of the dev catalog; what passed, with its evidence, is in
+`research/2026-11-29-desktop-smokes-before-0.7.2.md` and was deleted from the entries below. Findings, none fixed:
+
+- **A frame dropped by the minimum weight still reads Included.** Set 231 `…01-25-40` (trailed): integrate dropped it
+  (`droppedBelowMinWeight: 1`, master `3x`, card "3 frames"), but `stacking_run_frames.included = 1` and the Frames
+  table and Blink show `Included`, "Included 4 · Excluded by the run 0".
+- **A plane with no fitted star averages in as zero.** The same frame fitted 0 stars in G and B (all refused `trailed`)
+  and 4323 in R (none refused as trailed): the Frames table shows FWHM 0.45 px (mean of 1.36, 0, 0) and Seeds 0; the
+  card "SNR gain 0.80 / — / —".
+- **The calibration finder contradicts itself:** red "Flats missing Dark/Bias: 4" beside green "Perfect! All frames have
+  complete calibration with no warnings." (set 231).
+- **Move confirm says "Move 1 items?"**; Vite logs "<button> cannot be a descendant of <button>" at startup.
+- **The dev catalog's global stacking and transfer folders still point at `/Volumes/bigbase3/athenaeum-acc-geom-2026-10-25/`**
+  (calib-geometry; its registry row expired 2026-11-14). The owner's catalog: not changed by the smoke.
 
 ### FITS keyword fallbacks (2026-11-23)
 
 Branch `header-fallbacks` (issue #21, 0.7.2). Code-complete; the acceptance probe ran on a copy of the dev catalog (numbers
-in the cycle's Task 9 report). What no test or probe could do:
+in the cycle's Task 9 report). Spec §9.4 on the desktop and the macOS real-pointer drag passed on 2026-11-29 (see the
+desktop-smokes note above; the Apply took 0.87 s over 40 490 frames, so its progress line was never visible). Owed:
 
-- Spec §9.4, in `npm run tauri dev` on the dev DB: add a keyword (for example `MY-TEMP` under Sensor temperature), see
-  the counter, Apply, see the values in the file browser and the metadata pane, Export… and Import… the rules (the
-  download or save dialog, the per-field confirm lines, the notify on a refused file), on desktop and on the web build.
-- Chip drag with a real pointer on the macOS and the Windows desktop builds (the pointer-capture drag, R9; Escape
-  cancels, one save on release, the arrow keys move a focused chip). Tests drive pointer events synthetically only.
+- Spec §9.4 on the web build (the download dialog, Import, the per-field confirm lines, the notify on a refused file).
+- Chip drag with a real pointer on the Windows desktop build; on any build: Escape cancels a drag, the arrow keys move a
+  focused chip.
 - Add a keyword to Exposure or Camera once on the real catalog (for example `EXPOSURE` ahead of `EXPTIME`, or a second
   camera keyword) and Apply: the acceptance changed no `instrume` or `exptime`, so the night re-derivation and the INSTRUME
   forms (R5) have run on unit tests only. Look at the frame sets' nights and the camera names afterwards.
-- The Apply progress line on the real catalog (about 40k frames: 81 pages of 500, one `header-fallbacks-progress` per page).
 - Delete this entry when it passes.
 
 ### Move removes the folders it empties (2026-11-21)
 
-- In Browse Files, F6 a night folder with subfolders (and one empty subfolder) to another folder, once on the same disk and once to another volume (NAS): the folder is gone at the source, the tree with the empty subfolder is at the destination, and a pane that was inside the moved folder lands on its nearest existing parent.
+- The same-disk move passed 2026-11-29 (desktop-smokes note). Owed: F6 a night folder with subfolders (and one empty subfolder) to another volume (NAS): the folder is gone at the source, the tree with the empty subfolder is at the destination; and a pane that was inside the moved folder lands on its nearest existing parent.
 - The same with the folder open in Finder / Explorer during the move: if the OS writes `.DS_Store` / `Thumbs.db` into it, the folder stays (only empty folders are removed) and the log line `file_op emptied source folders removed` shows `kept` above 0.
 
 ### Assistant access (MCP) M1 — catalog questions (2026-11-20)
@@ -596,15 +605,13 @@ smoke on a copy of the dev catalog with real duplicates made on disk (a Black Ho
 moved exactly the ticked rows, every file's shasum unchanged). The window itself was never seen in a browser (the
 extension was not connected): owed by hand, in Claude desktop and Claude Code against `npm run tauri dev` and the
 installed release:
-- **S3 Black Hole plan.** Ask for a plan over real duplicates with "keep the copies in <folder>": the window opens by
-  itself and the app comes to the front; no button has focus; Apply arms after a second; untick → the totals drop;
-  Cancel changes nothing; Apply moves exactly the ticked files (Black Hole tab), restore works, file views refresh. A
-  scrim click does nothing; Escape cancels; while applying the window can be hidden and the report reopens it.
+- **S3 Black Hole plan, the rest** (the window, untick, scrim, Escape, Apply, the Black Hole tab and Restore passed
+  2026-11-29, desktop-smokes note): no button has focus; Apply arms after a second; file views refresh; while applying
+  the window can be hidden and the report reopens it.
 - **S5 web, no page.** Docker without `ATHENAEUM_API_KEY`: the toggle is off with the why. With it: no tab open → the
   answer says "open Athenaeum"; a tab shows the waiting plan; a replaced plan stays on screen as replaced; an expired
   plan offers no Apply.
 - **S6 another connection.** Claude desktop asks `plan_status` after a plan and gets it (it opens two connections).
-- **S7 changed on disk.** Touch a planned file between plan and Apply → that item skipped, with its reason.
 Told, not fixed: planning banks each verified pair's full-file hash (`files.strong_hash`, `updated_at`), as the
 Duplicates page's verify does; a master moved to the Black Hole leaves the master library (the app's own
 unregister; only unlinked masters reach a plan's ticks); a web server restarted during an apply leaves that tab
@@ -616,12 +623,7 @@ Branch `mcp/m3-fill-solve`, merged to local `main` (plan Tasks 16-19). Reference
 headless smoke on a copy of the dev catalog: a frame-type fill applied 5 of 6 frames, exactly those changed with
 `override = 1`; 5 real M 8 frames solved through the assistant, only they got coordinates; an Apply while a UI batch
 held the slot was refused and the plan kept waiting. The plan window and the plate-solve panel were never seen in a
-browser. Owed by hand, in Claude desktop and Claude Code against `npm run tauri dev` and the installed release:
-- **S9 Apply and rescan.** Apply a frame-type fill and an object fill: the values land; rescan: the values stay.
-  (The proposals themselves passed 2026-11-21 on a catalog copy.)
-- **S10 the panel.** While the assistant's run goes, the plate-solve panel shows it with Cancel, and the UI's own batch
-  waits ("Plate solve not started" once per wait).
-Told, not fixed:
+browser. S9 and S10 passed 2026-11-29 in the desktop window (desktop-smokes note). Told, not fixed:
 - A solve also names a frame's missing object from its field, as a UI solve does; the plan says so. On the smoke, M 8
   frames became "RCW 145" while their folder says "M 8".
 - A metadata plan locks frames on an unmounted volume, although only the catalog changes.
@@ -634,8 +636,7 @@ Branch `mcp/smoke-fixes`, merged to local `main`, not pushed (plan `docs/superpo
 Reference: `docs/mcp/README.md` ("The scope", "Add to Claude desktop", the 2026-11-21 entry). They replace П2, S10, S12 and S14 of the owner's
 checklist. Owed by hand, against `npm run tauri dev` and Claude desktop / Claude Code:
 - **П2'.** Settings → Assistant access → Add to Claude desktop; restart Claude desktop → Athenaeum (dev) in its tools, the file's old keys kept, a `.bak` beside it. On OBS-PC1 (Windows): the same, and say whether Claude is the Store build.
-- **S12'.** Ask Claude Code in the repo for `list_operations(kind = "mcp_plan_apply")` → each applied plan with its id
-  (the two solve applies of 2026-11-21 are listed; owed: a Black Hole apply and a metadata apply).
+S12' passed 2026-11-29 (a Black Hole apply, two metadata applies and a solve apply listed; desktop-smokes note).
 Deferred (owner): starting Analysis from the assistant (a new plan kind).
 
 ### Forced-list zero point (2026-11-16)
