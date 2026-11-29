@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Post the contents of RELEASE_NOTES.md to a Telegram chat via the Bot API.
+# Post the short announcement of RELEASE_NOTES.md (release_teaser.sh) to a Telegram chat via the Bot API.
 # Required env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, CI_COMMIT_TAG.
 # Optional env: RELEASE_NOTES_PATH (default: RELEASE_NOTES.md), DRY_RUN=1,
 #               RELEASE_NOTES_BASE_URL (default: https://artfrom.space/blog).
@@ -43,12 +43,17 @@ fi
 #
 # Pipeline: raw markdown → Telegram HTML → byte-truncate at LIMIT=3700.
 # Convert first, THEN truncate, so the cut never lands inside an HTML tag.
+# The short announcement (release_teaser.sh: the tagline and the What's New headings); the blog post carries the
+# full notes (owner 2026-11-29).
+BODY=""
 if [ -s "$NOTES_PATH" ]; then
   BODY=$(
-    "$SCRIPT_DIR/md_to_telegram_html.sh" < "$NOTES_PATH" \
+    "$SCRIPT_DIR/release_teaser.sh" < "$NOTES_PATH" \
+      | "$SCRIPT_DIR/md_to_telegram_html.sh" \
       | LIMIT=3700 RELEASE_URL="$RELEASE_URL" "$SCRIPT_DIR/truncate_release_notes.sh"
   )
-else
+fi
+if [ -z "${BODY//[[:space:]]/}" ]; then
   BODY="Athenaeum ${CI_COMMIT_TAG} is out — see the release page for details."
 fi
 

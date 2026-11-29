@@ -50,7 +50,10 @@ that can be released and to read its verdicts.
    italic tagline line (`*Athenaeum vX.Y.Z: …*` — it becomes the blog excerpt,
    the Version History row and the chat teaser), then `## What's New` /
    `## Changes` / `## Bug Fixes` in user-facing English. This file IS the blog
-   post: write it at that quality, there is no second text.
+   post: write it at that quality, there is no second text. The Telegram and
+   Discord posts are short (owner, 2026-11-29): `release_teaser.sh` sends the
+   tagline and the `### ` headings under What's New, with the links, so write
+   those headings as the release's highlights.
 2. **Bump.** `scripts/release/bump.sh X.Y.Z[-beta.N]` — rewrites the seven version
    files, refreshes `Cargo.lock`, asserts they agree.
 3. **The release commit contains ONLY** `RELEASE_NOTES.md`, the seven version files

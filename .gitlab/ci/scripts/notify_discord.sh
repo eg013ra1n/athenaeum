@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Post the contents of RELEASE_NOTES.md to a Discord channel via webhook.
+# Post the short announcement of RELEASE_NOTES.md (release_teaser.sh) to a Discord channel via webhook.
 # Required env: DISCORD_WEBHOOK_URL, CI_COMMIT_TAG.
 # Optional env: RELEASE_NOTES_PATH (default: RELEASE_NOTES.md), DRY_RUN=1,
 #               RELEASE_NOTES_BASE_URL (default: https://artfrom.space/blog).
@@ -42,9 +42,14 @@ else
   COLOR=3066993   # #2ecc71 green
 fi
 
+# The short announcement (release_teaser.sh: the tagline and the What's New headings); the blog post carries the
+# full notes (owner 2026-11-29).
+BODY=""
 if [ -s "$NOTES_PATH" ]; then
-  BODY=$(RELEASE_URL="$RELEASE_URL" "$SCRIPT_DIR/truncate_release_notes.sh" < "$NOTES_PATH")
-else
+  BODY=$("$SCRIPT_DIR/release_teaser.sh" < "$NOTES_PATH" \
+    | RELEASE_URL="$RELEASE_URL" "$SCRIPT_DIR/truncate_release_notes.sh")
+fi
+if [ -z "${BODY//[[:space:]]/}" ]; then
   BODY="Athenaeum ${CI_COMMIT_TAG} is out — see the release page for details."
 fi
 

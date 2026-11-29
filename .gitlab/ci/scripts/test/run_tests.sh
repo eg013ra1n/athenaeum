@@ -135,6 +135,46 @@ assert_contains "dash list item kept"     "- list item one" "$out"
 assert_contains "asterisk list item kept" "* list item three" "$out"
 
 echo
+echo "-- release_teaser.sh --"
+
+# The tagline without its product prefix, then one line per "### " heading of What's New, nothing from other sections.
+out=$(printf '%s\n' \
+  '*Athenaeum v0.7.2: one thing, and another.*' '' "## What's New" '' '### Stack a project' '' '- **Detail.** text.' \
+  '' '### Sharper stars' '' '## Changes' '' '### Not a highlight' '' '## Bug Fixes' '' '- **A fix.** text.' \
+  | "$HELPERS_DIR/release_teaser.sh")
+assert_eq "teaser: tagline then the What's New headings" "$(printf '%s\n' 'One thing, and another.' '' '- Stack a project' '- Sharper stars')" "$out"
+
+# No headings: each What's New bullet stands for one, by its bold lead (the sample's "**First thing.** It does this.").
+out=$("$HELPERS_DIR/release_teaser.sh" < "$FIXTURES_DIR/release_notes_sample.md")
+assert_contains "teaser keeps the sample tagline" 'A "quoted" tagline — with a dash & an ampersand.' "$out"
+assert_contains "teaser takes a bullet's bold lead" "- First thing." "$out"
+assert_not_contains "teaser leaves the bullet text out" "It does this." "$out"
+assert_not_contains "teaser leaves Bug Fixes out" "Second thing" "$out"
+
+# The chat posts carry the teaser, not the notes.
+out=$(
+  DRY_RUN=1 \
+  DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/dummy" \
+  CI_COMMIT_TAG="v0.7.0" \
+  RELEASE_NOTES_BASE_URL="https://example.com/blog" \
+  RELEASE_NOTES_PATH="$FIXTURES_DIR/release_notes_sample.md" \
+  "$HELPERS_DIR/notify_discord.sh"
+)
+assert_contains "discord posts the teaser" "First thing." "$out"
+assert_not_contains "discord leaves the bullet text out" "It does this." "$out"
+out=$(
+  DRY_RUN=1 \
+  TELEGRAM_BOT_TOKEN="dummy:token" \
+  TELEGRAM_CHAT_ID="@athenaeum_releases" \
+  CI_COMMIT_TAG="v0.7.0" \
+  RELEASE_NOTES_BASE_URL="https://example.com/blog" \
+  RELEASE_NOTES_PATH="$FIXTURES_DIR/release_notes_sample.md" \
+  "$HELPERS_DIR/notify_telegram.sh"
+)
+assert_contains "telegram posts the teaser" "First thing." "$out"
+assert_not_contains "telegram leaves Bug Fixes out" "Second thing" "$out"
+
+echo
 echo "-- notify_discord.sh --"
 
 # Skip cleanly when DISCORD_WEBHOOK_URL is empty.
