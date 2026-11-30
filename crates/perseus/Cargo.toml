@@ -29,7 +29,7 @@ path = "src/main.rs"
 # NOTE for packagers: `--no-default-features` must be paired with
 # `--features preview` unless a genuinely preview-less binary is wanted.
 default = ["preview"]
-preview = ["dep:rustafits"]
+preview = ["dep:rustafits", "dep:flate2"]
 # GUI tray mode. Off by default so headless builds (RPi, check:headless-core)
 # pull zero GUI deps. Desktop packages build with `--features tray`.
 # Deliberately NOT in `default`: adding `preview` to `default` above must not
@@ -85,9 +85,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 # Neither is used directly. Both used to arrive through athenaeum-core and are kept so Perseus's behaviour does not
 # change: `regex-syntax` with its default (unicode) features keeps `ATHENAEUM_LOG` field-value regexes with `\d`, `\w`,
 # `\s` and case folding working in the `EnvFilter` (run.rs, `init_logging`); `flate2` with `zlib-rs` keeps that backend
-# (not miniz_oxide) for compressed-FITS previews.
+# (not miniz_oxide) for compressed FITS/XISF previews (feature `preview`).
 regex-syntax = "0.8"
-flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+flate2 = { version = "1", optional = true, default-features = false, features = ["zlib-rs"] }
 tracing-appender = "0.2"
 # perseus_seen: Perseus's own store-aware dedup table, opened as a second
 # connection into the SAME `<data_dir>/perseus.db` file athenaeum-transfer's

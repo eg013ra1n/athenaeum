@@ -10,8 +10,9 @@
 #    server, the desktop shell) may switch it on; only dev-dependencies and core's own `test-support` do.
 #
 # 3. Two features Perseus used to get through athenaeum-core are named in its own manifest and must stay on in both
-#    variants' no-dev graph: `regex-syntax` `unicode-perl` (an `ATHENAEUM_LOG` field-value regex with `\d` fails to
-#    compile without it) and `flate2` `zlib-rs` (the backend of compressed-FITS previews; the default is miniz_oxide).
+#    variants' no-dev graph: `regex-syntax` `unicode` (the umbrella; an `ATHENAEUM_LOG` field-value regex with `\d`
+#    fails to compile without its perl class) and `flate2` `zlib-rs` (the backend of compressed-FITS previews, which
+#    both packaged variants build; the default is miniz_oxide).
 #
 # `--target all` everywhere: `keyring` is a target-scoped dependency (macOS and Windows) and a Linux host would not see
 # it otherwise. Prints the offending lines of every violated rule and exits 1 (a cargo failure exits at once).
@@ -60,7 +61,7 @@ for entry in "${PERSEUS_VARIANTS[@]}"; do
   fi
 
   # The features Perseus must keep on: `-e no-dev,features -i <crate>` prints a `feature "x"` line per enabled feature.
-  for want in 'regex-syntax|unicode-perl' 'flate2|zlib-rs'; do
+  for want in 'regex-syntax|unicode' 'flate2|zlib-rs'; do
     crate="${want%%|*}"
     feature="${want#*|}"
     # shellcheck disable=SC2086
@@ -69,7 +70,7 @@ for entry in "${PERSEUS_VARIANTS[@]}"; do
       echo "$tree" >&2
       exit 1
     }
-    if ! printf '%s\n' "$tree" | grep -qF "$crate feature \"$feature\""; then
+    if ! grep -qF "$crate feature \"$feature\"" <<<"$tree"; then
       echo "FAIL: perseus ($label) no-dev graph lacks $crate feature \"$feature\" (it used to come through athenaeum-core)" >&2
       status=1
     fi
