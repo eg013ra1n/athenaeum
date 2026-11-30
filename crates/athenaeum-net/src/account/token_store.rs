@@ -10,8 +10,9 @@
 //!   `windows-native-keyring-store` backends). If a keychain call fails at
 //!   runtime (locked, sandbox denial), it transparently falls back to the 0600
 //!   file.
-//! - **Linux / everything else** — a 0600 file directly (the `keyring`
-//!   dependency is target-scoped to mac/windows in `Cargo.toml`, so no
+//! - **Linux / everything else, and any build without the `keychain` feature**
+//!   — a 0600 file directly (the `keyring` dependency is optional behind
+//!   `keychain` and target-scoped to mac/windows in `Cargo.toml`, so no
 //!   secret-service/dbus backend is ever compiled and there is no reliable
 //!   native store; the web/Docker and headless builds run here). This is the
 //!   documented file-0600 fallback (Perseus pattern).
@@ -28,6 +29,12 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 
+/// Whether this build carries the OS keychain path: the `keychain` feature on macOS or Windows. Everywhere else
+/// the token lives in its 0600 file. The desktop host asserts it is `true` on its own platforms, so a manifest
+/// that drops the feature fails a test instead of silently moving the hub token into a file.
+pub const KEYCHAIN_COMPILED: bool =
+    cfg!(all(feature = "keychain", any(target_os = "macos", target_os = "windows")));
+
 /// Keychain service name shared by all hubs (account = hub host disambiguates).
 pub const KEYRING_SERVICE: &str = "com.vsharifov.athenaeum";
 
@@ -36,11 +43,11 @@ pub const KEYRING_SERVICE: &str = "com.vsharifov.athenaeum";
 /// (an unsigned release binary, nobody at the keyboard to answer the OS
 /// permission dialog) hangs indefinitely — this bounds every caller's wait to
 /// a few seconds no matter how stuck the underlying call is.
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(all(feature = "keychain", any(target_os = "macos", target_os = "windows"))), allow(dead_code))]
 const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Outcome of [`bounded_lookup`].
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(all(feature = "keychain", any(target_os = "macos", target_os = "windows"))), allow(dead_code))]
 pub(crate) enum LookupOutcome {
     /// The lookup — this call's own spawn, or one already running for the
     /// same key — produced a result within the timeout.
@@ -58,7 +65,7 @@ struct Probe {
 }
 
 /// Process-wide table of in-flight probes, keyed by `"<service>/<account>"`.
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(all(feature = "keychain", any(target_os = "macos", target_os = "windows"))), allow(dead_code))]
 fn probes() -> &'static Mutex<HashMap<String, Arc<Probe>>> {
     static PROBES: OnceLock<Mutex<HashMap<String, Arc<Probe>>>> = OnceLock::new();
     PROBES.get_or_init(|| Mutex::new(HashMap::new()))
@@ -74,7 +81,7 @@ fn probes() -> &'static Mutex<HashMap<String, Arc<Probe>>> {
 /// fresh one) asks for `key` next. This bounds a process to at most one stuck
 /// thread per key, no matter how many times a caller polls while the
 /// underlying lookup (e.g. a blocked OS keychain prompt) never returns.
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(not(all(feature = "keychain", any(target_os = "macos", target_os = "windows"))), allow(dead_code))]
 pub(crate) fn bounded_lookup(
     key: &str,
     timeout: Duration,
@@ -134,13 +141,13 @@ pub struct TokenStore {
     /// keychain backend, which is compiled out on non-mac/win targets — hence
     /// the target-scoped `dead_code` allowance (Linux/headless builds warn
     /// otherwise; the field must still exist so constructors are portable).
-    #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+    #[cfg_attr(not(all(feature = "keychain", any(target_os = "macos", target_os = "windows"))), allow(dead_code))]
     account: String,
     /// 0600 file used as the fallback (or the sole backend under `file_only`).
     fallback_path: PathBuf,
     /// When true, never touch the OS keychain — file backend only. Same
     /// target-scoped allowance as `account`: only the keychain backend reads it.
-    #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+    #[cfg_attr(not(all(feature = "keychain", any(target_os = "macos", target_os = "windows"))), allow(dead_code))]
     file_only: bool,
 }
 
@@ -160,7 +167,7 @@ impl TokenStore {
     /// Persist the token. Prefers the keychain (mac/win); falls back to the
     /// 0600 file. Never logs the token.
     pub fn store(&self, token: &str) -> Result<()> {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(all(feature = "keychain", any(target_os = "macos", target_os = "windows")))]
         if !self.file_only {
             match self.keyring_entry().and_then(|e| Ok(e.set_password(token)?)) {
                 Ok(()) => return Ok(()),
@@ -180,7 +187,7 @@ impl TokenStore {
     /// blocked OS permission prompt past [`KEYCHAIN_TIMEOUT`] (see
     /// [`bounded_lookup`]), so a caller never hangs indefinitely on this call.
     pub fn load(&self) -> Result<Option<String>> {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(all(feature = "keychain", any(target_os = "macos", target_os = "windows")))]
         if !self.file_only {
             match self.keyring_entry() {
                 Ok(entry) => {
@@ -217,7 +224,7 @@ impl TokenStore {
 
     /// Remove the token from every backend (keychain + file). Idempotent.
     pub fn delete(&self) -> Result<()> {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        #[cfg(all(feature = "keychain", any(target_os = "macos", target_os = "windows")))]
         if !self.file_only {
             if let Ok(entry) = self.keyring_entry() {
                 match entry.delete_credential() {
@@ -245,7 +252,7 @@ impl TokenStore {
     /// every later one is uncontended. Building an entry is a pure value
     /// construction — no keychain I/O — so doing it twice on that first call
     /// costs nothing.
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(all(feature = "keychain", any(target_os = "macos", target_os = "windows")))]
     fn keyring_entry(&self) -> Result<keyring::Entry, keyring::Error> {
         static STORE_INIT: std::sync::Once = std::sync::Once::new();
         STORE_INIT.call_once(|| {

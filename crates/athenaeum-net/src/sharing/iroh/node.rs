@@ -48,13 +48,17 @@ use iroh::endpoint::{presets, Connection};
 use iroh::protocol::Router;
 use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl, SecretKey, Watcher};
 use iroh_blobs::api::blobs::ImportMode;
+#[cfg(feature = "collab")]
 use iroh_blobs::api::proto::BlobStatus;
 use iroh_blobs::api::Store;
+#[cfg(feature = "collab")]
 use iroh_blobs::provider::events::EventSender;
 use iroh_blobs::store::fs::options::Options as FsOptions;
 use iroh_blobs::store::fs::FsStore;
 use iroh_blobs::store::{GcConfig, ProtectOutcome};
-use iroh_blobs::{Hash, HashAndFormat};
+use iroh_blobs::Hash;
+#[cfg(feature = "collab")]
+use iroh_blobs::HashAndFormat;
 use iroh_tickets::endpoint::EndpointTicket;
 use tokio::sync::{mpsc, Notify};
 use tokio::task::JoinHandle;
@@ -72,12 +76,15 @@ use super::pacer::UploadPacer;
 use super::proto::{self, Msg, OfferEntry};
 use super::telemetry::{peer_conn_path, TransportCounters};
 use super::{
-    blobs, build_router, collab_gated_blobs, connect_gate_admits, hex32, provider_event_channel,
-    spawn_collab_provider_events, spawn_conn_path_diagnostics, CollabMount, CollabSlotBlobs,
-    ConnRegistry, ConnectGate, Delivery, EventSink, PresenceHook, ServeFileResolver,
-    ServeRootResolver, SharedCollabSlot, SharedConnectGate, SharedPresenceHook, SharedResponder,
-    SharedServeOracle, StreamGauge, COLLAB_GC_INTERVAL, CONTROL_SEND_TIMEOUT,
-    EVENT_CHANNEL_CAPACITY, GC_INTERVAL, MAX_CONTROL_BYTES, ONLINE_TIMEOUT, SYNC_ALPN,
+    blobs, build_router, connect_gate_admits, hex32, spawn_conn_path_diagnostics,
+    ConnectGate, Delivery, EventSink, PresenceHook, ServeFileResolver, ServeRootResolver,
+    SharedConnectGate, SharedPresenceHook, SharedResponder, CONTROL_SEND_TIMEOUT, EVENT_CHANNEL_CAPACITY,
+    GC_INTERVAL, MAX_CONTROL_BYTES, ONLINE_TIMEOUT, SYNC_ALPN,
+};
+#[cfg(feature = "collab")]
+use super::{
+    collab_gated_blobs, provider_event_channel, spawn_collab_provider_events, ConnRegistry, CollabMount, CollabSlotBlobs, SharedCollabSlot,
+    SharedServeOracle, StreamGauge, COLLAB_GC_INTERVAL,
 };
 
 /// Upper bound on the graceful `endpoint.close()` at shutdown (I1). A clean
@@ -245,12 +252,14 @@ fn project_seed_prefix(project_id: &str) -> String {
 /// (collab v3 wave 2, Task 5): `project/<project_id>/<frame_uuid>/<content_version>`.
 /// Under the project's `project/<project_id>/` prefix, so
 /// [`SharedIrohNode::unseed_project`] drops it with the rest of the project.
+#[cfg(feature = "collab")]
 pub fn project_frame_tag(project_id: &str, frame_uuid: &str, content_version: i32) -> String {
     format!("{PROJECT_SEED_PREFIX}{project_id}/{frame_uuid}/{content_version}")
 }
 
 /// The tag prefix covering every content version ever seeded for ONE frame —
 /// the delete scope of [`SharedIrohNode::unseed_project_frame`].
+#[cfg(feature = "collab")]
 fn project_frame_prefix(project_id: &str, frame_uuid: &str) -> String {
     format!("{PROJECT_SEED_PREFIX}{project_id}/{frame_uuid}/")
 }
@@ -259,6 +268,7 @@ fn project_frame_prefix(project_id: &str, frame_uuid: &str) -> String {
 /// ([`SharedIrohNode::collab_blob_health`], collab v3 wave 2, Task 5, plan
 /// P20).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg(feature = "collab")]
 pub enum BlobHealth {
     /// Not stored at all ([`BlobStatus::NotFound`]).
     Missing,
@@ -510,7 +520,7 @@ impl EventDemux {
     }
 
     /// Number of live ack claims (test introspection for the demux).
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     fn claim_count(&self) -> usize {
         self.inner
             .lock()
@@ -883,28 +893,36 @@ pub struct SharedIrohNode {
     /// The collab store slot (collab v3 wave 2, P1/R4), read per connection by
     /// the [`CollabSlotBlobs`] handler mounted at bind. `None` ⇒ no
     /// Collaboration root mounted.
+    #[cfg(feature = "collab")]
     collab: SharedCollabSlot,
     /// Provider-event sender every collab mount's `BlobsProtocol` clones; its one
     /// consumer (spawned at bind) shares [`upload_pacer`](Self::upload_pacer).
+    #[cfg(feature = "collab")]
     collab_events: EventSender,
     /// The serve oracle the collab consumer asks per get (spec §9.3); `None`
     /// until the host installs one ([`set_collab_serve_oracle`](Self::set_collab_serve_oracle)).
+    #[cfg(feature = "collab")]
     collab_oracle: SharedServeOracle,
     /// The collab upload stream gauge (L11), shared with the collab consumer.
+    #[cfg(feature = "collab")]
     collab_gauge: Arc<StreamGauge>,
     /// Every accepted collab connection (plan P16), for the I11 close.
+    #[cfg(feature = "collab")]
     collab_conns: Arc<ConnRegistry>,
     /// Live exchange telemetry for every collab serve this node admits
     /// (spec 2026-09-29 §6.1). The SAME `Arc` is held by the collab
     /// provider-events consumer spawned in this fn, so every metered get
     /// lands here; [`exchange_meter`](Self::exchange_meter) hands the live
     /// runtime a clone to read (Task 12).
+    #[cfg(feature = "collab")]
     exchange_meter: Arc<super::exchange_meter::ExchangeMeter>,
     /// Serializes [`set_collab_root`](Self::set_collab_root) calls (open → sweep
     /// → swap → shut old) and fences them against [`shutdown`](Self::shutdown).
+    #[cfg(feature = "collab")]
     collab_mount: tokio::sync::Mutex<()>,
     /// Bumped after every collab store mount, unmount and swap (Task 15 fix
     /// round 1, I1): the live runtime restarts on its new store and root.
+    #[cfg(feature = "collab")]
     collab_mount_gen: tokio::sync::watch::Sender<u64>,
     /// The [`home_relay_watch`](Self::home_relay_watch) watcher's sender and
     /// task handle, lazily spawned on first call (live exchange presence
@@ -918,6 +936,7 @@ pub struct SharedIrohNode {
 
 /// The provisional default of `collab.max_upload_streams` (P21), the limit a
 /// freshly bound node starts with until the host applies the setting.
+#[cfg(feature = "collab")]
 fn default_collab_upload_streams() -> usize {
     super::collab_serve::COLLAB_MAX_UPLOAD_STREAMS
         .parse()
@@ -928,10 +947,12 @@ fn default_collab_upload_streams() -> usize {
 /// `in-flight/project/<pid>/<uuid>/<ver>`). Every such tag present when the
 /// store is opened is stale — its fetch died with the process or the previous
 /// mount — so [`SharedIrohNode::set_collab_root`] sweeps the prefix on open.
+#[cfg(feature = "collab")]
 const COLLAB_IN_FLIGHT_PREFIX: &str = "in-flight/project/";
 
 /// The collab store's directory under a Collaboration root:
 /// `<root>/.athenaeum/blobs` (plan P1).
+#[cfg(feature = "collab")]
 pub(crate) fn collab_store_dir(root: &Path) -> PathBuf {
     root.join(".athenaeum").join("blobs")
 }
@@ -1039,7 +1060,7 @@ impl StoreGc {
 
     /// Owners of this GC's callback besides the caller's handle: the GC
     /// task and the store actor's options each hold one while they live.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "collab"))]
     pub(crate) fn live_owners(&self) -> usize {
         Arc::strong_count(&self.0) - 1
     }
@@ -1049,8 +1070,8 @@ impl StoreGc {
 /// GC now"): a test arms a gate, and every store opened afterwards ON THE SAME
 /// THREAD runs GC every 100 ms, but only while the gate is open — each run
 /// asks the gate first and is aborted while it is closed. So a test decides
-/// exactly when an untagged entry may be collected. Production never compiles
-/// this; its interval stays [`GC_INTERVAL`] (plan P20: no shorter collab GC in
+/// exactly when an untagged entry may be collected. Compiled only under
+/// `cfg(test)` or `test-support`; its interval stays [`GC_INTERVAL`] (plan P20: no shorter collab GC in
 /// wave 2).
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
@@ -1263,15 +1284,22 @@ impl SharedIrohNode {
         // limit on every counted get, oracle or not (starts at the default of
         // `collab.max_upload_streams`), push refused, and collab-class pacing
         // that yields to personal uploads.
+        #[cfg(feature = "collab")]
         let collab: SharedCollabSlot = Arc::new(RwLock::new(None));
+        #[cfg(feature = "collab")]
         let collab_oracle: SharedServeOracle = Arc::new(RwLock::new(None));
+        #[cfg(feature = "collab")]
         let collab_gauge = StreamGauge::new(default_collab_upload_streams());
+        #[cfg(feature = "collab")]
         let collab_conns = Arc::new(ConnRegistry::new("collab"));
         // Live exchange telemetry (spec 2026-09-29 §6.1, Task 11): created
         // before the consumer so the SAME `Arc` metering every served get is
         // the one `exchange_meter()` hands the live runtime.
+        #[cfg(feature = "collab")]
         let exchange_meter = Arc::new(super::exchange_meter::ExchangeMeter::new());
+        #[cfg(feature = "collab")]
         let (collab_events, collab_rx) = provider_event_channel();
+        #[cfg(feature = "collab")]
         spawn_collab_provider_events(
             collab_rx,
             Arc::clone(&upload_pacer),
@@ -1295,6 +1323,7 @@ impl SharedIrohNode {
             serve_resolver,
             serve_file_resolver,
             Arc::clone(&upload_pacer),
+            #[cfg(feature = "collab")]
             Some(CollabSlotBlobs {
                 slot: Arc::clone(&collab),
                 gate: Arc::clone(&connect_gate),
@@ -1359,13 +1388,21 @@ impl SharedIrohNode {
             upload_pacer,
             working_dir: working_dir.to_path_buf(),
             serve_import_mode: opts.serve_import_mode,
+            #[cfg(feature = "collab")]
             collab,
+            #[cfg(feature = "collab")]
             collab_events,
+            #[cfg(feature = "collab")]
             collab_oracle,
+            #[cfg(feature = "collab")]
             collab_gauge,
+            #[cfg(feature = "collab")]
             collab_conns,
+            #[cfg(feature = "collab")]
             exchange_meter,
+            #[cfg(feature = "collab")]
             collab_mount: tokio::sync::Mutex::new(()),
+            #[cfg(feature = "collab")]
             collab_mount_gen: tokio::sync::watch::Sender::new(0),
             home_relay_tx: Mutex::new(None),
         }))
@@ -1386,6 +1423,7 @@ impl SharedIrohNode {
 
     /// Install (`Some`) or remove (`None`) the collab store's serve oracle.
     /// Picked up by the next get; a get already admitted keeps going.
+    #[cfg(feature = "collab")]
     pub fn set_collab_serve_oracle(
         &self,
         oracle: Option<Arc<dyn super::collab_serve::ServeOracle>>,
@@ -1405,6 +1443,7 @@ impl SharedIrohNode {
     /// installed (compared by pointer): a live runtime that stops never
     /// replaces the oracle its successor already installed (final fix A-M1).
     /// Returns whether it replaced.
+    #[cfg(feature = "collab")]
     pub fn replace_collab_serve_oracle_if(
         &self,
         current: &Arc<dyn super::collab_serve::ServeOracle>,
@@ -1433,6 +1472,7 @@ impl SharedIrohNode {
     /// The installed collab serve oracle (tests: whose is it).
     #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
+    #[cfg(feature = "collab")]
     pub fn collab_serve_oracle(&self) -> Option<Arc<dyn super::collab_serve::ServeOracle>> {
         self.collab_oracle
             .read()
@@ -1443,6 +1483,7 @@ impl SharedIrohNode {
     /// Set the limit on simultaneous collab upload streams (L11), clamped to
     /// [`COLLAB_UPLOAD_STREAMS_RANGE`](super::collab_serve::COLLAB_UPLOAD_STREAMS_RANGE).
     /// Applies to the next get; streams already running keep going.
+    #[cfg(feature = "collab")]
     pub fn set_collab_upload_limit(&self, streams: usize) {
         let range = super::collab_serve::COLLAB_UPLOAD_STREAMS_RANGE;
         let streams = streams.clamp(*range.start(), *range.end());
@@ -1451,12 +1492,14 @@ impl SharedIrohNode {
     }
 
     /// How many collab gets are being served right now.
+    #[cfg(feature = "collab")]
     pub fn collab_streams_in_use(&self) -> usize {
         self.collab_gauge.in_use()
     }
 
     /// Live exchange telemetry for this node (spec 2026-09-29 §6.1).
     #[doc(hidden)]
+    #[cfg(feature = "collab")]
     pub fn exchange_meter(&self) -> Arc<super::exchange_meter::ExchangeMeter> {
         Arc::clone(&self.exchange_meter)
     }
@@ -1466,9 +1509,9 @@ impl SharedIrohNode {
     /// gate reads membership live, so call this right after a membership
     /// snapshot refresh.
     /// The mounted collab store's GC handle (the GC-lifetime test).
-    #[cfg(any(test, feature = "test-support"))]
-    #[doc(hidden)]
-    pub fn collab_gc_for_test(&self) -> Option<StoreGc> {
+    #[cfg(test)]
+    #[cfg(feature = "collab")]
+    pub(crate) fn collab_gc_for_test(&self) -> Option<StoreGc> {
         self.collab
             .read()
             .expect("collab slot poisoned")
@@ -1483,6 +1526,7 @@ impl SharedIrohNode {
         connect_gate_admits(&self.connect_gate, node)
     }
 
+    #[cfg(feature = "collab")]
     pub fn close_collab_connections_not_admitted(&self) -> usize {
         self.collab_conns.close_not_admitted(&self.connect_gate)
     }
@@ -1490,6 +1534,7 @@ impl SharedIrohNode {
     /// The collab stream gauge itself, for tests that hold a stream busy.
     #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
+    #[cfg(feature = "collab")]
     pub fn collab_stream_gauge_for_test(&self) -> Arc<StreamGauge> {
         Arc::clone(&self.collab_gauge)
     }
@@ -1530,9 +1575,8 @@ impl SharedIrohNode {
     /// for a child blob / hash-seq-internal / foreign hash.
     /// Test hook (D1 Task 5): the collection hash currently recorded for a role's
     /// package tag, so a test can prove a re-serve reused it instead of importing.
-    #[cfg(any(test, feature = "test-support"))]
-    #[doc(hidden)]
-    pub fn resolve_served_hash_for_test(
+    #[cfg(test)]
+    pub(crate) fn resolve_served_hash_for_test(
         &self,
         role: Role,
         package_id: &PackageId,
@@ -1553,9 +1597,8 @@ impl SharedIrohNode {
     /// Test hook (A2b Step 1): a clone of the live endpoint, so a test can dial
     /// providers itself and drive `store.remote()` directly — the only way to
     /// prove what the store tolerates below the assignment loop.
-    #[cfg(any(test, feature = "test-support"))]
-    #[doc(hidden)]
-    pub fn endpoint_for_test(&self) -> Endpoint {
+    #[cfg(test)]
+    pub(crate) fn endpoint_for_test(&self) -> Endpoint {
         self.endpoint()
     }
 
@@ -1574,17 +1617,15 @@ impl SharedIrohNode {
     }
 
     /// Live ack-claim count (test introspection for the demux).
-    #[cfg(any(test, feature = "test-support"))]
-    #[doc(hidden)]
-    pub fn active_claims(&self) -> usize {
+    #[cfg(test)]
+    pub(crate) fn active_claims(&self) -> usize {
         self.demux.claim_count()
     }
 
     /// Number of real control-connection dials (test introspection: pooled reuse
     /// keeps this flat across sends to the same peer).
-    #[cfg(any(test, feature = "test-support"))]
-    #[doc(hidden)]
-    pub fn control_pool_dials(&self) -> u64 {
+    #[cfg(test)]
+    pub(crate) fn control_pool_dials(&self) -> u64 {
         self.control_pool().dials.load(Ordering::Relaxed)
     }
 
@@ -1592,9 +1633,8 @@ impl SharedIrohNode {
     /// transition (or the online-wait seed) without a live relay, so the
     /// `transport_health` derivation can be exercised deterministically (all
     /// loopback binds are relay-disabled). Task 3.3 regression coverage.
-    #[cfg(any(test, feature = "test-support"))]
-    #[doc(hidden)]
-    pub fn set_relay_health_for_test(&self, health: RelayHealth) {
+    #[cfg(test)]
+    pub(crate) fn set_relay_health_for_test(&self, health: RelayHealth) {
         *self
             .relay_health
             .write()
@@ -1604,9 +1644,8 @@ impl SharedIrohNode {
     /// Test-only: force `uses_relay` on the current net layer so the health
     /// derivation exercises the relay-configured branch without binding a real
     /// relay endpoint (which would do network I/O). Task 3.3 regression coverage.
-    #[cfg(any(test, feature = "test-support"))]
-    #[doc(hidden)]
-    pub fn force_uses_relay_for_test(&self, uses_relay: bool) {
+    #[cfg(test)]
+    pub(crate) fn force_uses_relay_for_test(&self, uses_relay: bool) {
         self.net.lock().expect("net mutex poisoned").uses_relay = uses_relay;
     }
 
@@ -1902,6 +1941,7 @@ impl SharedIrohNode {
 
     /// A clone of the mounted collab store, or `None` when no Collaboration root
     /// is mounted.
+    #[cfg(feature = "collab")]
     pub fn collab_store(&self) -> Option<Store> {
         match self.collab.read() {
             Ok(slot) => slot.as_ref().map(|m| m.store.clone()),
@@ -1919,6 +1959,7 @@ impl SharedIrohNode {
     /// reference): the collab landing checks it to pick the DIRECT export,
     /// one atomic rename onto the target (Task 11 ruling R1).
     #[doc(hidden)]
+    #[cfg(feature = "collab")]
     pub fn collab_owned_data_path(&self, hash: &Hash) -> Option<PathBuf> {
         let slot = match self.collab.read() {
             Ok(slot) => slot,
@@ -1945,6 +1986,7 @@ impl SharedIrohNode {
     /// store's database lock would refuse a second open of the same dir). On any
     /// error the previous mount stays in place, and the error is logged and
     /// returned.
+    #[cfg(feature = "collab")]
     pub async fn set_collab_root(&self, root: Option<&Path>) -> Result<()> {
         let _serial = self.collab_mount.lock().await;
         if self.shutdown_done.load(Ordering::SeqCst) {
@@ -2033,6 +2075,7 @@ impl SharedIrohNode {
         Ok(())
     }
 
+    #[cfg(feature = "collab")]
     fn bump_collab_mount_gen(&self) {
         self.collab_mount_gen
             .send_modify(|g| *g = g.wrapping_add(1));
@@ -2040,11 +2083,13 @@ impl SharedIrohNode {
 
     /// Changes after every collab store mount, unmount and swap (Task 15
     /// fix round 1, I1).
+    #[cfg(feature = "collab")]
     pub fn collab_mount_signal(&self) -> tokio::sync::watch::Receiver<u64> {
         self.collab_mount_gen.subscribe()
     }
 
     /// The mounted collab store and its root, read together.
+    #[cfg(feature = "collab")]
     pub fn collab_mounted(&self) -> Option<(PathBuf, Store)> {
         match self.collab.read() {
             Ok(slot) => slot.as_ref().map(|m| (m.root.clone(), m.store.clone())),
@@ -2126,6 +2171,7 @@ impl SharedIrohNode {
         // the mount mutex, so a `set_collab_root` racing this teardown either
         // finished before (and its store is shut here) or sees `shutdown_done`
         // and refuses.
+        #[cfg(feature = "collab")]
         {
             let _serial = self.collab_mount.lock().await;
             let mounted = self.collab.write().expect("collab slot poisoned").take();
@@ -3038,6 +3084,7 @@ impl SharedIrohNode {
                 "delete project seed tags failed"
             ),
         }
+        #[cfg(feature = "collab")]
         if let Some(collab) = self.collab_store() {
             let in_flight = blobs::in_flight_tag(&prefix);
             for scope in [&prefix, &in_flight] {
@@ -3073,6 +3120,7 @@ impl SharedIrohNode {
     /// ([`blobs::CopyRepair::Refuse`], plan ruling P20): this store holds
     /// nothing but references into the Collaboration root, and a second copy
     /// there would defeat the entire point of a reference import.
+    #[cfg(feature = "collab")]
     pub async fn seed_project_frame(
         &self,
         project_id: &str,
@@ -3191,6 +3239,7 @@ impl SharedIrohNode {
     /// a pinned blob over a frame that is about to disappear from the
     /// catalog — a failing GET, never a wrong one. Returns the number of tags
     /// removed.
+    #[cfg(feature = "collab")]
     pub async fn unseed_project_frame(&self, project_id: &str, frame_uuid: &str) -> Result<usize> {
         let Some(store) = self.collab_store() else {
             let e = anyhow!("no Collaboration root mounted");
@@ -3230,6 +3279,7 @@ impl SharedIrohNode {
     /// Every hash a named tag of the COLLAB store pins right now (one
     /// listing): what the GC keeps (final fix B-I1 follow-up — a parked frame
     /// waits while its complete entry is pinned by no tag).
+    #[cfg(feature = "collab")]
     pub async fn collab_tagged_hashes(&self) -> Result<std::collections::HashSet<Hash>> {
         use n0_future::StreamExt as _;
         let Some(store) = self.collab_store() else {
@@ -3252,6 +3302,7 @@ impl SharedIrohNode {
         Ok(out)
     }
 
+    #[cfg(feature = "collab")]
     pub async fn project_frame_tags(
         &self,
         project_id: &str,
@@ -3300,6 +3351,7 @@ impl SharedIrohNode {
     /// first byte back, `Dead` when `Complete` per the metadata but the probe
     /// fails — a referenced external path that has since vanished (plan
     /// P20).
+    #[cfg(feature = "collab")]
     pub async fn collab_blob_health(&self, hash: Hash) -> Result<BlobHealth> {
         let Some(store) = self.collab_store() else {
             let e = anyhow!("no Collaboration root mounted");
@@ -3664,6 +3716,7 @@ impl SharingTransport for RoleHandle {
 /// Flush and close an unmounted collab store (a swap's old store, or the mount
 /// at node shutdown). A failure is logged: the store is already out of the slot,
 /// so nothing new reaches it either way.
+#[cfg(feature = "collab")]
 async fn shut_collab_store(mount: CollabMount) {
     if let Err(e) = mount.store.shutdown().await {
         tracing::warn!(path = %mount.root.display(), error = %e, "collab store shutdown failed");
@@ -4143,6 +4196,7 @@ mod tests {
     /// Total bytes of every regular file under `dir` (D3 T2 store-growth
     /// oracle; also reused by the sibling `collab_store_tests` module, hence
     /// `pub(super)`).
+    #[cfg(feature = "collab")]
     pub(super) fn dir_size(dir: &Path) -> u64 {
         walkdir::WalkDir::new(dir)
             .into_iter()
@@ -5876,7 +5930,7 @@ mod tests {
 /// mounted once at bind and reads a slot, so mounting, re-rooting and
 /// unmounting never touch the router — and so never a personal-sync
 /// connection. Real nodes, relay disabled.
-#[cfg(test)]
+#[cfg(all(test, feature = "collab"))]
 mod collab_store_tests {
     use std::path::{Path, PathBuf};
 

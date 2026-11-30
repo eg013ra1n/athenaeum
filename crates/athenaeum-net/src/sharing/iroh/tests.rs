@@ -30,6 +30,7 @@
 //! very same announce through unchanged.
 
 use std::path::{Path, PathBuf};
+#[cfg(feature = "collab")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -49,10 +50,11 @@ use crate::sharing::types::{
     FetchEvent, FrameReceipt, NodeId, PackageAnnounce, PackageId, PackageLayout, ReceiptOutcome,
     TransportEvent,
 };
-use crate::sharing::{
-    noop_fetch_sink, FetchSink, ProviderEvent, ProviderTelemetrySink, SharingTransport,
-};
+use crate::sharing::{noop_fetch_sink, FetchSink, SharingTransport};
+#[cfg(feature = "collab")]
+use crate::sharing::{ProviderEvent, ProviderTelemetrySink};
 
+#[cfg(feature = "collab")]
 use super::assign::{AssignmentReport, ProviderStats};
 use super::node::{NodeOptions, Role, SharedIrohNode};
 use super::{random_secret, BlobStore, IrohTransport};
@@ -166,19 +168,6 @@ async fn recv_next(rx: &mut Receiver<TransportEvent>) -> TransportEvent {
         .await
         .expect("event channel stalled")
         .expect("event channel closed unexpectedly")
-}
-
-async fn wait_until<F: FnMut() -> bool>(mut pred: F, timeout: Duration) {
-    let deadline = Instant::now() + timeout;
-    loop {
-        if pred() {
-            return;
-        }
-        if Instant::now() >= deadline {
-            panic!("wait_until timed out after {timeout:?}");
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1832,6 +1821,7 @@ async fn upload_pacer_limits_real_transfer_wall_clock() {
 
 /// A [`ProviderTelemetrySink`] that records every event, plus the vec to inspect
 /// after the fetch — the per-provider counterpart of [`recording_sink`].
+#[cfg(feature = "collab")]
 fn recording_telemetry() -> (ProviderTelemetrySink, Arc<Mutex<Vec<ProviderEvent>>>) {
     let events: Arc<Mutex<Vec<ProviderEvent>>> = Arc::new(Mutex::new(Vec::new()));
     let sink_events = Arc::clone(&events);
@@ -1858,6 +1848,7 @@ fn recording_telemetry() -> (ProviderTelemetrySink, Arc<Mutex<Vec<ProviderEvent>
 /// therefore samples the few drained channels, which failed roughly 1 run in 8.
 /// The sound oracle is the provider-side byte delta ([`sent_bytes`]); this stays
 /// only as a pipe-sanity check that events flow at all.
+#[cfg(feature = "collab")]
 fn tried_providers(events: &Arc<Mutex<Vec<ProviderEvent>>>) -> std::collections::HashSet<NodeId> {
     events
         .lock()
@@ -1875,6 +1866,7 @@ fn tried_providers(events: &Arc<Mutex<Vec<ProviderEvent>>>) -> std::collections:
 /// Bracketing a fetch with two readings gives each PROVIDER's contribution
 /// directly from iroh's own socket counters — ground truth that no progress
 /// stream can lose.
+#[cfg(feature = "collab")]
 fn sent_bytes(node: &Arc<SharedIrohNode>) -> u64 {
     let c = node.counters_snapshot_for_test();
     c.send_direct_bytes.saturating_add(c.send_relay_bytes)
@@ -1889,6 +1881,7 @@ fn sent_bytes(node: &Arc<SharedIrohNode>) -> u64 {
 /// the near-zero a naive reading would predict. 64 KiB leaves 4x headroom below
 /// the noise floor and 21x below one served child, so the assertion has teeth
 /// against a single-provider regression with no room to flake.
+#[cfg(feature = "collab")]
 const SERVED_PAYLOAD_FLOOR: u64 = 64 * 1024;
 
 async fn bind_disabled(dir: &Path) -> Arc<SharedIrohNode> {
@@ -1959,6 +1952,7 @@ fn build_many_file_package(
 }
 
 /// A [`StartInfo`]-shaped node id as the assignment report keys it.
+#[cfg(feature = "collab")]
 fn endpoint_id(id: NodeId) -> EndpointId {
     EndpointId::from_bytes(&id).expect("a node id from StartInfo is a valid endpoint id")
 }
@@ -3029,10 +3023,12 @@ async fn re_export_into_the_same_staging_target_does_not_truncate_it() {
 // These tests run real relay-disabled nodes with mounted collab stores, served
 // on `COLLAB_BLOBS_ALPN`.
 
+#[cfg(feature = "collab")]
 use super::assign::FetchItem;
 
 /// A provider node (started `Out`, collab store mounted at `collab_root`)
 /// paired both ways with `receiver`.
+#[cfg(feature = "collab")]
 async fn collab_provider(
     dir: &Path,
     collab_root: &Path,
@@ -3050,11 +3046,13 @@ async fn collab_provider(
 }
 
 /// Distinct, non-repeating bytes per `seed`.
+#[cfg(feature = "collab")]
 fn raw_blob_bytes(seed: usize, len: usize) -> Vec<u8> {
     (0..len).map(|j| ((j + seed * 97) % 251) as u8).collect()
 }
 
 /// Add `bytes` to `store` and pin them under `tag`; returns the hash.
+#[cfg(feature = "collab")]
 async fn seed_raw(store: &Store, bytes: Vec<u8>, tag: &str) -> Hash {
     let tt = store.blobs().add_bytes(bytes).temp_tag().await.unwrap();
     let hash = tt.hash();
@@ -3070,6 +3068,7 @@ async fn seed_raw(store: &Store, bytes: Vec<u8>, tag: &str) -> Hash {
 /// The hedge's back-half request for a collection-child request keeps the
 /// `child(i).build(root)` shape (the raw-blob shape is pinned by
 /// `live_raw_item_hedge_uses_blob_ranges`).
+#[cfg(feature = "collab")]
 #[test]
 fn hedge_back_half_of_a_child_request_keeps_the_child_shape() {
     let h = Hash::new(b"raw frame");
@@ -3096,6 +3095,7 @@ fn hedge_back_half_of_a_child_request_keeps_the_child_shape() {
 // attribution, per-item provider lists, isolation — by feeding raw blobs on
 // collab providers through it.
 
+#[cfg(feature = "collab")]
 use super::assign::{
     run_live, Dialer, ItemOutcome, LiveItem, LiveRunOptions, LiveVerdict, ProviderSet,
 };
@@ -3103,6 +3103,7 @@ use super::assign::{
 /// A collab-pool dialer from `me` whose address book is `providers`. The pool's
 /// connect timeout is the stock pool's 1 s, so a dead provider does not wait out
 /// the production 10 s per rung of the backoff ladder.
+#[cfg(feature = "collab")]
 fn live_collab_dialer(me: &SharedIrohNode, providers: &[&Arc<SharedIrohNode>]) -> Dialer {
     let book: HashMap<EndpointId, iroh::EndpointAddr> = providers
         .iter()
@@ -3124,6 +3125,7 @@ fn live_collab_dialer(me: &SharedIrohNode, providers: &[&Arc<SharedIrohNode>]) -
 
 /// Live-run knobs: the given stall ceiling and hedging, `max_in_flight` items at
 /// once, no yield cap.
+#[cfg(feature = "collab")]
 fn live_run_opts(
     stall_hard_limit: Duration,
     hedging: bool,
@@ -3143,6 +3145,7 @@ fn live_run_opts(
 
 /// One raw-blob live item on a fixed provider list. Its cancel switch is never
 /// flipped (the sender is dropped, which never fires it).
+#[cfg(feature = "collab")]
 fn live_blob_item(key: &str, hash: Hash, size: u64, providers: &[EndpointId]) -> LiveItem {
     let (_cancel_tx, cancel) = tokio::sync::watch::channel(false);
     LiveItem {
@@ -3159,12 +3162,14 @@ fn live_blob_item(key: &str, hash: Hash, size: u64, providers: &[EndpointId]) ->
 
 /// What one `run_live` produced: every outcome (in completion order), every
 /// verdict, and the engine's report.
+#[cfg(feature = "collab")]
 struct LiveOut {
     outcomes: Vec<(String, ItemOutcome)>,
     verdicts: Vec<LiveVerdict>,
     report: AssignmentReport,
 }
 
+#[cfg(feature = "collab")]
 impl LiveOut {
     fn outcome(&self, key: &str) -> &ItemOutcome {
         &self
@@ -3187,6 +3192,7 @@ impl LiveOut {
 /// Feed `items` into `run_live` (the item channel closed behind them) and
 /// collect everything it reports, within `patience`. Dropping the run on a
 /// timeout cancels it cleanly.
+#[cfg(feature = "collab")]
 async fn run_live_items(
     store: &Store,
     dialer: Dialer,
@@ -3228,6 +3234,7 @@ async fn run_live_items(
 
 /// A receiver and N collab providers, paired, each provider holding the same
 /// `items` raw blobs of `size` bytes (`f0` .. `f{items-1}`).
+#[cfg(feature = "collab")]
 struct LiveSwarm {
     recv: Arc<SharedIrohNode>,
     nodes: Vec<Arc<SharedIrohNode>>,
@@ -3237,6 +3244,7 @@ struct LiveSwarm {
     _dirs: Vec<tempfile::TempDir>,
 }
 
+#[cfg(feature = "collab")]
 async fn live_swarm(providers: usize, items: usize, size: usize) -> LiveSwarm {
     let (recv_dir, recv_root) = (tempdir().unwrap(), tempdir().unwrap());
     let recv = bind_disabled(recv_dir.path()).await;
@@ -3280,6 +3288,7 @@ async fn live_swarm(providers: usize, items: usize, size: usize) -> LiveSwarm {
     }
 }
 
+#[cfg(feature = "collab")]
 impl LiveSwarm {
     /// Every blob as a live item over every provider.
     fn items(&self) -> Vec<LiveItem> {
@@ -3320,6 +3329,7 @@ impl LiveSwarm {
 
 /// A provider's stats, or the empty default: a live run keeps state only for
 /// providers it actually claimed, so a never-tried one is absent from the report.
+#[cfg(feature = "collab")]
 fn live_stats(report: &AssignmentReport, id: EndpointId) -> ProviderStats {
     report.per_provider.get(&id).cloned().unwrap_or_default()
 }
@@ -3328,6 +3338,7 @@ fn live_stats(report: &AssignmentReport, id: EndpointId) -> ProviderStats {
 /// own provider list. The live
 /// run reports in completion order, so outcomes are looked up by key rather than
 /// asserted in input order.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_items_fetch_from_per_item_providers() {
     const SIZE: usize = 96 * 1024;
@@ -3372,6 +3383,7 @@ async fn live_items_fetch_from_per_item_providers() {
 
 /// An item whose only provider does not hold its hash fails ALONE; its sibling
 /// on another provider still lands (a live run is always isolated).
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_one_failed_item_keeps_its_siblings_alive() {
     const SIZE: usize = 64 * 1024;
@@ -3416,6 +3428,7 @@ async fn live_one_failed_item_keeps_its_siblings_alive() {
 
 /// The hedge's back-half request is a blob-range of the raw item's own hash
 /// (the only shape the live run builds).
+#[cfg(feature = "collab")]
 #[test]
 fn live_raw_item_hedge_uses_blob_ranges() {
     let h = Hash::new(b"raw frame");
@@ -3426,6 +3439,7 @@ fn live_raw_item_hedge_uses_blob_ranges() {
 
 /// A run opens ONE collab connection per provider, however many items it carries
 /// (the caller owns the pool, so the count to pin is its dials).
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_one_connection_per_provider_for_many_items() {
     const ITEMS: usize = 20;
@@ -3450,6 +3464,7 @@ async fn live_one_connection_per_provider_for_many_items() {
 
 /// Items spread over BOTH providers: the least-loaded pick puts payload on each, by the providers' own socket
 /// counters.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_items_spread_over_both_providers() {
     const ITEMS: usize = 14;
@@ -3483,6 +3498,7 @@ async fn live_items_spread_over_both_providers() {
 
 /// A provider killed mid-transfer costs its in-flight items a provider switch,
 /// not the run: the survivor finishes everything.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_fetch_survives_a_provider_dying_mid_transfer() {
     const ITEMS: usize = 16;
@@ -3548,6 +3564,7 @@ async fn live_fetch_survives_a_provider_dying_mid_transfer() {
 /// ceiling reassigns its items and the run finishes on the healthy provider
 /// B is paced at 1 KB/s,
 /// so a 16 KiB chunk needs 16 s and "no growth for 1500 ms" is unambiguous.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_trickling_provider_is_reassigned() {
     const ITEMS: usize = 8;
@@ -3599,6 +3616,7 @@ async fn live_trickling_provider_is_reassigned() {
 /// Every provider dead ⇒ the item exhausts its backoff ladder and fails inside a
 /// bounded time instead of spinning. A live item keeps its verified bytes in
 /// the store untagged.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_item_fails_after_the_ladder_when_every_provider_is_dead() {
     let swarm = live_swarm(1, 0, 0).await;
@@ -3641,6 +3659,7 @@ async fn live_item_fails_after_the_ladder_when_every_provider_is_dead() {
 /// The report accounts every byte the providers' socket counters saw, and every
 /// item is attributed to exactly one provider. Hedging is OFF here: once a hedge
 /// can fire, a provider's `bytes` and its egress stop being the same quantity.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_report_matches_provider_send_counters() {
     const ITEMS: usize = 14;
@@ -3688,7 +3707,9 @@ async fn live_report_matches_provider_send_counters() {
 /// The hedge swarm: forty 256 KiB items on three providers. A live run's hedge
 /// cap is never smaller than one hedge of the largest item in flight, so an
 /// idle budget pays for the hedge of a stranded item however few items are left.
+#[cfg(feature = "collab")]
 const LIVE_HEDGE_ITEMS: usize = 40;
+#[cfg(feature = "collab")]
 const LIVE_HEDGE_SIZE: usize = 256 * 1024;
 
 /// A provider that goes slow MID-TRANSFER triggers a hedge well before the stall
@@ -3697,6 +3718,7 @@ const LIVE_HEDGE_SIZE: usize = 256 * 1024;
 /// trigger and the cap floor (an idle budget pays for one hedge), not a byte
 /// bound: the hedge goes to a healthy peer and the collapsed primary moves ~0
 /// bytes past the split, so nothing is duplicated.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_hedge_fires_before_the_stall_ceiling_on_a_slow_provider() {
     live_hedge_fires_scenario(LIVE_HEDGE_ITEMS, LIVE_HEDGE_ITEMS).await;
@@ -3706,6 +3728,7 @@ async fn live_hedge_fires_before_the_stall_ceiling_on_a_slow_provider() {
 /// items, all in flight from the start. When the trigger fires only the two or
 /// three stranded items are still in flight, and 5 % of those cannot pay for a
 /// hedge of one of them; the half-item floor does.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_hedge_fires_with_the_default_stream_limit() {
     const ITEMS: usize = 8;
@@ -3733,6 +3756,7 @@ async fn live_hedge_fires_with_the_default_stream_limit() {
 /// would have no size for ~16 s (one 16 KiB leaf at 1 KB/s), could not be
 /// hedged, and would sit until the ceiling: with the least-loaded pick this
 /// run took 100 to 110 s with 1 to 3 stalls.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_new_items_do_not_land_on_a_provider_that_went_slow() {
     let (report, tries_on_collapsed) = live_hedge_fires_scenario(LIVE_HEDGE_ITEMS, 8).await;
@@ -3756,6 +3780,7 @@ async fn live_new_items_do_not_land_on_a_provider_that_went_slow() {
 /// slow, so when a hedge rescues one of its items the slot goes to a fast
 /// provider. With a least-loaded pick every rescue freed a slot there for a
 /// new item to strand: it was handed 6 of the 40.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_a_slow_provider_is_read_once_and_left_alone() {
     const ITEMS: usize = 40;
@@ -3795,6 +3820,7 @@ async fn live_a_slow_provider_is_read_once_and_left_alone() {
 
 /// Returns the run's report and how many times the collapsing provider was
 /// tried (as a primary or as a hedge's provider).
+#[cfg(feature = "collab")]
 async fn live_hedge_fires_scenario(
     items: usize,
     max_in_flight: usize,
@@ -3856,11 +3882,13 @@ async fn live_hedge_fires_scenario(
 /// on `hedge_bytes` is only a gross sanity check (the loser is the slow peer
 /// and moves ~0 bytes past the split). At 5 KB/s a 256 KiB item needs ~52 s, so
 /// the peer never completes one and never measures itself into hedge immunity.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_hedge_cancels_the_loser_and_bounds_duplicate_bytes() {
     live_hedge_cancels_scenario().await;
 }
 
+#[cfg(feature = "collab")]
 async fn live_hedge_cancels_scenario() {
     let swarm = live_swarm(3, LIVE_HEDGE_ITEMS, LIVE_HEDGE_SIZE).await;
     let slow = &swarm.nodes[2];
@@ -3935,6 +3963,7 @@ async fn live_hedge_cancels_scenario() {
 /// hedges go to healthy peers and the collapsed primary moves ~0 bytes past the
 /// split, so little is duplicated whatever the budget; the rule itself is
 /// pinned by the `HedgeBudget` unit tests in `assign.rs`.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_hedge_budget_stops_a_storm() {
     let swarm = live_swarm(3, LIVE_HEDGE_ITEMS, LIVE_HEDGE_SIZE).await;
@@ -3993,6 +4022,7 @@ async fn live_hedge_budget_stops_a_storm() {
 /// budget decides, the progress deadline fires on its own schedule and reassigns
 /// the item. The slow
 /// peer dribbles at 1 KB/s from the start, so a 1500 ms deadline is unambiguous.
+#[cfg(feature = "collab")]
 #[tokio::test]
 async fn live_stall_ceiling_is_independent_of_the_hedge_budget() {
     const ITEMS: usize = 6;

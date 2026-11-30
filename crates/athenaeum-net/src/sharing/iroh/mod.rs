@@ -37,11 +37,16 @@
 //! [iroh]: https://docs.rs/iroh
 //! [collection]: iroh_blobs::format::collection::Collection
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+#[cfg(any(feature = "collab", test, feature = "test-support"))]
+use std::collections::HashSet;
 #[cfg(any(test, feature = "test-support"))]
 use std::path::Path;
+#[cfg(any(feature = "collab", test, feature = "test-support"))]
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
+#[cfg(feature = "collab")]
+use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
 #[cfg(any(test, feature = "test-support"))]
@@ -86,10 +91,14 @@ use super::{FetchSink, ImportProgressSink, SharingTransport};
 use crate::sharing::dedup_responder::DedupResponder;
 
 // The live collab fetch engine; its one production caller (`api::collab_live`) is in `athenaeum-core`.
+#[cfg(feature = "collab")]
 pub mod assign;
 pub mod blobs;
+#[cfg(feature = "collab")]
 pub mod collab_pool;
+#[cfg(feature = "collab")]
 pub mod collab_serve;
+#[cfg(feature = "collab")]
 pub mod exchange_meter;
 pub mod gc_exit;
 pub mod node;
@@ -127,6 +136,7 @@ pub const SYNC_ALPN: &[u8] = b"athenaeum/sync/1";
 /// beside the personal store's [`iroh_blobs::ALPN`]. A distinct ALPN keeps the
 /// two stores' hash spaces apart: a GET on one never reads the other. The
 /// protocol spoken on it is stock iroh-blobs, unchanged.
+#[cfg(feature = "collab")]
 pub const COLLAB_BLOBS_ALPN: &[u8] = b"athenaeum/collab-blobs/1";
 
 /// Deterministic blob-store tag for a package collection. `release` deletes by
@@ -151,6 +161,7 @@ pub(crate) const GC_INTERVAL: Duration = Duration::from_secs(900);
 /// a short interval never races a transfer. Measured cheap (see the Task 15
 /// report: a GC run over 5,000 entries).
 #[doc(hidden)]
+#[cfg(feature = "collab")]
 pub const COLLAB_GC_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Depth of an endpoint's inbound event channel. Control events are low volume;
@@ -547,7 +558,7 @@ pub(crate) fn connect_gate_admits(gate: &SharedConnectGate, from: &NodeId) -> bo
 /// - `flush_store_on_shutdown` — `true` only for `IrohTransport`, whose router
 ///   teardown IS its store flush; `false` for the shared node, whose store is
 ///   shared across relay rebuilds and flushed explicitly at node shutdown (T8).
-/// - `collab` — the shared node's [`CollabSlotBlobs`], mounted on
+/// - `collab` (feature `collab`) — the shared node's [`CollabSlotBlobs`], mounted on
 ///   [`COLLAB_BLOBS_ALPN`] for the node's lifetime (collab v3 wave 2, P1/R4);
 ///   `None` for the legacy transport, which serves no collab store.
 ///
@@ -568,7 +579,7 @@ pub(crate) fn build_router(
     serve_resolver: ServeRootResolver,
     serve_file_resolver: ServeFileResolver,
     pacer: Arc<UploadPacer>,
-    collab: Option<CollabSlotBlobs>,
+    #[cfg(feature = "collab")] collab: Option<CollabSlotBlobs>,
 ) -> Router {
     // Provider upload events (Task 13): the masked channel is factored into
     // `provider_event_channel` so the collab store's provider (collab v3 wave 2,
@@ -616,11 +627,12 @@ pub(crate) fn build_router(
     let builder = Router::builder(endpoint)
         .accept(iroh_blobs::ALPN, blobs)
         .accept(SYNC_ALPN, control);
-    match collab {
+    #[cfg(feature = "collab")]
+    let builder = match collab {
         Some(handler) => builder.accept(COLLAB_BLOBS_ALPN, handler),
         None => builder,
-    }
-    .spawn()
+    };
+    builder.spawn()
 }
 
 /// The masked provider-event channel every blobs provider on this node uses
@@ -985,11 +997,13 @@ pub(crate) fn spawn_provider_events(
 /// being served right now, against the device's limit
 /// (`collab.max_upload_streams`). A [`StreamPermit`] is held for the whole
 /// transfer; the limit is live-updatable.
+#[cfg(feature = "collab")]
 pub struct StreamGauge {
     in_use: std::sync::atomic::AtomicUsize,
     limit: std::sync::atomic::AtomicUsize,
 }
 
+#[cfg(feature = "collab")]
 impl StreamGauge {
     pub fn new(limit: usize) -> Arc<Self> {
         Arc::new(Self {
@@ -1029,10 +1043,12 @@ impl StreamGauge {
 }
 
 /// One served collab stream ([`StreamGauge::try_acquire`]); released on drop.
+#[cfg(feature = "collab")]
 pub struct StreamPermit {
     gauge: Arc<StreamGauge>,
 }
 
+#[cfg(feature = "collab")]
 impl Drop for StreamPermit {
     fn drop(&mut self) {
         self.gauge
@@ -1049,6 +1065,7 @@ impl Drop for StreamPermit {
 /// fetcher reads as "busy, retry later" (Task 12). The app installs the
 /// catalog-backed oracle as soon as it binds the node
 /// (`api::sync::ensure_iroh_node`).
+#[cfg(feature = "collab")]
 pub type SharedServeOracle = Arc<RwLock<Option<Arc<dyn collab_serve::ServeOracle>>>>;
 
 /// The accepted connections of one blobs provider, keyed by the provider's
@@ -1138,6 +1155,7 @@ impl ConnRegistry {
     /// Close every registered connection whose peer `gate` no longer admits;
     /// returns how many were closed. The gate runs outside the registry lock
     /// (it may read the catalog).
+    #[cfg(feature = "collab")]
     pub(crate) fn close_not_admitted(&self, gate: &SharedConnectGate) -> usize {
         let peers: HashSet<NodeId> = self.lock().values().map(|(node, _)| *node).collect();
         let dropped: HashSet<NodeId> = peers
@@ -1196,6 +1214,7 @@ impl ConnRegistry {
 /// - **get-many** — refused: the collab exchange never sends one.
 /// - **throttle** — paced by `pacer` as [`UploadClass::Collab`], so collab
 ///   uploads yield to an active personal upload.
+#[cfg(feature = "collab")]
 pub(crate) fn spawn_collab_provider_events(
     mut rx: mpsc::Receiver<ProviderMessage>,
     pacer: Arc<UploadPacer>,
@@ -1377,6 +1396,7 @@ pub(crate) fn spawn_collab_provider_events(
 
 /// The installed oracle, cloned out from under the lock (never held across
 /// an await). A poisoned slot is logged and read through.
+#[cfg(feature = "collab")]
 fn current_oracle(slot: &SharedServeOracle) -> Option<Arc<dyn collab_serve::ServeOracle>> {
     match slot.read() {
         Ok(guard) => guard.clone(),
@@ -1395,6 +1415,7 @@ fn current_oracle(slot: &SharedServeOracle) -> Option<Arc<dyn collab_serve::Serv
 /// is the looked-up [`ServeRecord`](collab_serve::ServeRecord)
 /// whenever an oracle is installed and found one — `None` when there is no
 /// oracle to ask (Task 11: the caller meters an admitted get by it).
+#[cfg(feature = "collab")]
 async fn collab_serve_verdict(
     oracle: Option<Arc<dyn collab_serve::ServeOracle>>,
     hash: Hash,
@@ -1684,6 +1705,7 @@ impl IrohTransport {
             serve_file_resolver,
             Arc::clone(&upload_pacer),
             // The legacy transport serves no collab store.
+            #[cfg(feature = "collab")]
             None,
         );
 
@@ -2677,6 +2699,7 @@ impl ProtocolHandler for GatedBlobs {
 /// P1/R4): the store handle and the unchanged [`GatedBlobs`] provider that
 /// serves it. Lives in a [`SharedCollabSlot`]; swapped whole on a
 /// Collaboration-root change.
+#[cfg(feature = "collab")]
 pub(crate) struct CollabMount {
     /// The Collaboration root this store was opened under (the store itself is
     /// `<root>/.athenaeum/blobs`).
@@ -2690,6 +2713,7 @@ pub(crate) struct CollabMount {
 /// The node's collab-store slot. `None` ⇒ no Collaboration root mounted, and
 /// [`CollabSlotBlobs`] refuses every connection. Never held across an await:
 /// readers clone what they need out.
+#[cfg(feature = "collab")]
 pub(crate) type SharedCollabSlot = Arc<RwLock<Option<CollabMount>>>;
 
 /// Build the provider for a freshly opened collab store: stock
@@ -2697,6 +2721,7 @@ pub(crate) type SharedCollabSlot = Arc<RwLock<Option<CollabMount>>>;
 /// the device-wide pacer), wrapped in the same [`GatedBlobs`] as the personal
 /// store. `flush_store_on_shutdown: false` — the node shuts the collab store
 /// down itself (on a swap and at node shutdown), never a router teardown.
+#[cfg(feature = "collab")]
 pub(crate) fn collab_gated_blobs(
     store: &Store,
     events: EventSender,
@@ -2720,17 +2745,20 @@ pub(crate) fn collab_gated_blobs(
 ///
 /// A connection accepted before a swap keeps the provider it started with; its
 /// later requests fail once the old store is shut down, and the peer retries.
+#[cfg(feature = "collab")]
 pub(crate) struct CollabSlotBlobs {
     pub(crate) slot: SharedCollabSlot,
     pub(crate) gate: SharedConnectGate,
 }
 
+#[cfg(feature = "collab")]
 impl std::fmt::Debug for CollabSlotBlobs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CollabSlotBlobs").finish()
     }
 }
 
+#[cfg(feature = "collab")]
 impl ProtocolHandler for CollabSlotBlobs {
     async fn accept(&self, connection: Connection) -> Result<(), iroh::protocol::AcceptError> {
         let from: NodeId = *connection.remote_id().as_bytes();

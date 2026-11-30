@@ -29,7 +29,6 @@ reqwest = { version = "0.13", default-features = false, features = [
 ] }
 # "rt-multi-thread" is needed for `tokio::task::block_in_place` (the bounded keychain probe) and `RuntimeFlavor::MultiThread`.
 tokio = { version = "1", features = ["sync", "time", "macros", "rt", "rt-multi-thread", "fs", "io-util", "net"] }
-tokio-util = "0.7"
 async-trait = "0.1"
 # iroh peer-to-peer transport. Pinned to the 1.x line core pins; iroh-blobs 0.103 pairs with iroh ^1.0. Default features
 # keep the pure-Rust `tls-ring` crypto backend (no cmake/aws-lc-rs).
@@ -39,8 +38,6 @@ iroh-tickets = "=1.0.0"
 n0-future = "0.3"
 # Process-lifetime advisory lock on the device-key file (a copied key fails loudly at node bind).
 fd-lock = "4"
-# Verification of hub-signed membership snapshots; the version iroh already carries (one crate version in the tree).
-ed25519-dalek = "3.0.0"
 # postcard wire encoding for the announce/ack control protocol.
 postcard = { version = "1", features = ["use-std"] }
 tracing = "0.1"
@@ -52,19 +49,24 @@ blake3 = "1.8"
 # diff in athenaeum-core's tests/ts_contract.rs is the real guard.
 ts-rs = { version = "12", features = ["chrono-impl", "no-serde-warnings"], optional = true }
 
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
-
 # OS keychain for the hub device-token. Target-scoped on purpose, as in athenaeum-core: `v1` also enables the D-Bus
 # store on unix-non-mac, which the Linux (web/Docker) and headless builds must not carry.
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
-keyring = { version = "4", default-features = false, features = ["v1"] }
+keyring = { version = "4", default-features = false, features = ["v1"], optional = true }
 
 [features]
 # ts-rs derives on the types the app generates TypeScript for; never in default.
 ts = ["dep:ts-rs"]
 # The in-process `LoopbackTransport`, the legacy `IrohTransport` and the test accessors, for dependants' tests; never in default.
+# It also opens fs blob stores with no GC unless a test arms `test_gc`, so it must never be enabled from a normal
+# dependency of a shipped binary (the Perseus tree guard refuses it in any shipped graph).
 test-support = []
+# Collab transport: the live fetch engine and connection pool, the serve check, the exchange meter, the collab-blobs
+# ALPN and the node's collab store, oracle and limits. Off by default; Athenaeum turns it on, Perseus does not.
+collab = []
+# The OS keychain path of the hub device token (macOS/Windows only; there is no keychain backend elsewhere).
+# Without it `TokenStore` keeps its 0600 file, as Perseus does.
+keychain = ["dep:keyring"]
 
 [dev-dependencies]
 tempfile = "3"

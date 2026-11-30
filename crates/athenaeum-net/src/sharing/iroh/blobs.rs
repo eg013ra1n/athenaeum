@@ -207,6 +207,8 @@ impl ImportProgressMeter {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CopyRepair {
     Allow,
+    /// Built only by the collab store's seeding and landing, so a build without `collab` never constructs it.
+    #[cfg_attr(not(feature = "collab"), allow(dead_code))]
     Refuse,
 }
 
@@ -728,10 +730,12 @@ pub(crate) async fn export_child(
 /// The extension of a collab landing's temporary file (the watcher ignores
 /// it, spec §9.2).
 #[doc(hidden)]
+#[cfg(feature = "collab")]
 pub const ATHTMP_EXT: &str = "athtmp";
 
 /// `<target>.athtmp` in the target's directory.
 #[doc(hidden)]
+#[cfg(feature = "collab")]
 pub fn athtmp_path(target: &Path) -> PathBuf {
     let mut s = target.as_os_str().to_owned();
     s.push(".");
@@ -745,6 +749,7 @@ pub fn athtmp_path(target: &Path) -> PathBuf {
 /// counters let a test COUNT exports instead of assuming them.
 #[derive(Debug, Default)]
 #[doc(hidden)]
+#[cfg(feature = "collab")]
 pub struct ExportHooks {
     fail_before_export: std::sync::atomic::AtomicBool,
     fail_after_export: std::sync::atomic::AtomicBool,
@@ -753,6 +758,7 @@ pub struct ExportHooks {
     temp_exports: std::sync::atomic::AtomicUsize,
 }
 
+#[cfg(feature = "collab")]
 impl ExportHooks {
     /// The next landing fails before its export (the old file untouched).
     #[cfg(any(test, feature = "test-support"))]
@@ -826,6 +832,7 @@ impl ExportHooks {
 /// copy arm after all) is a [`LocalFault`], logged — never an unreported
 /// rewrite of the old file.
 #[doc(hidden)]
+#[cfg(feature = "collab")]
 pub async fn export_child_direct(
     store: &Store,
     hash: Hash,
@@ -908,6 +915,7 @@ pub async fn export_child_direct(
 /// when its size AND its BLAKE3 match; one that does not is removed and
 /// exported again.
 #[doc(hidden)]
+#[cfg(feature = "collab")]
 pub async fn export_child_replacing(
     store: &Store,
     hash: Hash,
@@ -1028,6 +1036,7 @@ pub async fn export_child_replacing(
 
 /// Full-file BLAKE3 of `path`, off the runtime.
 #[doc(hidden)]
+#[cfg(feature = "collab")]
 pub async fn blake3_on_blocking(path: &Path) -> Result<Hash> {
     let path = path.to_path_buf();
     tokio::task::spawn_blocking(move || -> Result<Hash> {
@@ -1417,6 +1426,7 @@ pub async fn fetch_manifest_to_dir(
 mod tests {
     use super::*;
 
+    #[cfg(feature = "collab")]
     #[test]
     fn athtmp_path_is_the_target_plus_the_extension() {
         assert_eq!(
