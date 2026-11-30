@@ -77,7 +77,10 @@ const MODULE_TARGETS: [(&str, &[&str]); 5] = [
             "portmapper",
             "netwatch",
             "noq_udp",
+            // The node moved into `athenaeum-net` (its events carry `athenaeum_net::sharing::iroh::…`), so both
+            // spellings ride the switch.
             "athenaeum_core::sharing::iroh",
+            "athenaeum_net::sharing::iroh",
         ],
     ),
 ];
@@ -279,6 +282,31 @@ mod tests {
                 targets.contains(t),
                 "{t} is quieted by the baseline but not raisable via the transport module"
             );
+        }
+    }
+
+    #[test]
+    fn moved_targets_have_both_spellings() {
+        // Code that moved into `athenaeum-net` logs under `athenaeum_net::<module path>`: every category entry
+        // naming the old `athenaeum_core::sharing…`, `…::package…`, `…::account…` or `…::sync::pairing` spelling
+        // needs its new partner beside it, or the Settings switch stops covering the moved code.
+        const MOVED: [(&str, &str); 4] = [
+            ("athenaeum_core::sharing", "athenaeum_net::sharing"),
+            ("athenaeum_core::package", "athenaeum_net::package"),
+            ("athenaeum_core::account", "athenaeum_net::account"),
+            ("athenaeum_core::sync::pairing", "athenaeum_net::pairing"),
+        ];
+        for (module, targets) in MODULE_TARGETS.iter() {
+            for t in targets.iter() {
+                for (old, new) in MOVED {
+                    let Some(rest) = t.strip_prefix(old) else { continue };
+                    let partner = format!("{new}{rest}");
+                    assert!(
+                        targets.contains(&partner.as_str()),
+                        "{t} in module {module} has no {partner} beside it"
+                    );
+                }
+            }
         }
     }
 

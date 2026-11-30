@@ -200,7 +200,8 @@ impl CollabPool {
 
     /// A pool with a shorter connect timeout, so a test of an unreachable
     /// provider does not wait out the production one.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
     pub fn with_connect_timeout(
         endpoint: Endpoint,
         events: tokio::sync::mpsc::UnboundedSender<PoolEvent>,
@@ -211,7 +212,8 @@ impl CollabPool {
 
     /// A pool whose idle connections close after `keep_open` — a test of
     /// the idle close does not wait out the production [`KEEP_OPEN`].
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
     pub fn with_keep_open(
         endpoint: Endpoint,
         events: tokio::sync::mpsc::UnboundedSender<PoolEvent>,
@@ -517,163 +519,5 @@ impl CollabPool {
         if entries.get(node).map(|e| e.conn.stable_id()) == Some(stable_id) {
             entries.remove(node);
         }
-    }
-}
-
-#[cfg(all(test, feature = "render", feature = "solver"))]
-mod tests {
-    use super::*;
-    use crate::api::collab_live::test_support as ts;
-
-    /// The next close event, skipping the `Dialed` events before it.
-    async fn next_closed(
-        rx: &mut tokio::sync::mpsc::UnboundedReceiver<PoolEvent>,
-        within: Duration,
-    ) -> PoolEvent {
-        tokio::time::timeout(within, async {
-            loop {
-                match rx.recv().await.expect("the pool is alive") {
-                    PoolEvent::Dialed { .. } => continue,
-                    closed => return closed,
-                }
-            }
-        })
-        .await
-        .expect("a close is reported")
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn one_connection_per_provider_reused_and_a_close_is_reported_at_once() {
-        let rig = ts::landed_rig(1).await;
-        let me = ts::bare_node().await;
-        ts::pair(&me, &rig.node).await;
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let pool = CollabPool::new(me.endpoint(), tx);
-        let a = pool.get(rig.node.endpoint_addr()).await.unwrap();
-        let b = pool.get(rig.node.endpoint_addr()).await.unwrap();
-        assert_eq!(a.conn.stable_id(), b.conn.stable_id());
-        assert_eq!(pool.dials(), 1);
-        drop((a, b));
-        rig.node.shutdown().await;
-        let ev = next_closed(&mut rx, Duration::from_secs(40)).await;
-        assert!(
-            matches!(ev, PoolEvent::Closed { node, idle: false, .. } if node == rig.node.endpoint_addr().id),
-            "a remote close is not an idle close: {ev:?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn an_unreachable_provider_times_out() {
-        let me = ts::bare_node().await;
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        let pool = CollabPool::with_connect_timeout(me.endpoint(), tx, Duration::from_millis(500));
-        let nobody = iroh::EndpointAddr::new(iroh::SecretKey::from_bytes(&[42u8; 32]).public());
-        assert!(matches!(
-            pool.get(nobody).await,
-            Err(DialError::Timeout) | Err(DialError::Connect(_))
-        ));
-    }
-
-    /// Fix round 1 (Minor 3): concurrent gets for one unreachable provider
-    /// share ONE dial and its failure — none waits for the others' dials.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn concurrent_gets_for_an_unreachable_provider_share_one_dial() {
-        let me = ts::bare_node().await;
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        let pool = CollabPool::with_connect_timeout(me.endpoint(), tx, Duration::from_millis(500));
-        let nobody = iroh::EndpointAddr::new(iroh::SecretKey::from_bytes(&[43u8; 32]).public());
-        let started = std::time::Instant::now();
-        let (a, b, c) = tokio::join!(
-            pool.get(nobody.clone()),
-            pool.get(nobody.clone()),
-            pool.get(nobody)
-        );
-        let elapsed = started.elapsed();
-        for r in [&a, &b, &c] {
-            assert!(r.is_err(), "an unreachable provider yields no connection");
-        }
-        assert!(
-            elapsed < Duration::from_millis(1200),
-            "one shared dial, not three in turn: {elapsed:?}"
-        );
-        assert_eq!(pool.dials(), 1, "the three gets shared one dial");
-    }
-
-    /// An explicit close evicts at once (the next get re-dials) and is
-    /// reported exactly once; `close_where` counts what it closed.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn an_explicit_close_is_reported_once_and_the_next_get_redials() {
-        let rig = ts::landed_rig(1).await;
-        let me = ts::bare_node().await;
-        ts::pair(&me, &rig.node).await;
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let pool = CollabPool::new(me.endpoint(), tx);
-        let provider = rig.node.endpoint_addr().id;
-
-        let first = pool.get(rig.node.endpoint_addr()).await.unwrap();
-        let first_id = first.conn.stable_id();
-        drop(first);
-        assert_eq!(pool.current_conn_id(&provider), Some(first_id));
-        pool.close(&provider, b"test");
-        assert_eq!(pool.current_conn_id(&provider), None, "evicted at once");
-        let ev = next_closed(&mut rx, Duration::from_secs(10)).await;
-        assert!(
-            matches!(ev, PoolEvent::Closed { node, conn_id, idle: false, .. } if node == provider && conn_id == first_id),
-            "{ev:?}"
-        );
-
-        let second = pool.get(rig.node.endpoint_addr()).await.unwrap();
-        assert_ne!(second.conn.stable_id(), first_id, "a fresh connection");
-        assert_eq!(pool.dials(), 2);
-        drop(second);
-
-        assert_eq!(pool.close_where(|id| *id != provider), 0);
-        assert_eq!(pool.close_where(|id| *id == provider), 1);
-        let ev = next_closed(&mut rx, Duration::from_secs(10)).await;
-        assert!(matches!(ev, PoolEvent::Closed { node, .. } if node == provider));
-        assert!(
-            tokio::time::timeout(Duration::from_millis(500), rx.recv())
-                .await
-                .is_err(),
-            "one event per closed connection, never two"
-        );
-    }
-
-    /// Task 15 R7: every real dial is reported (`Dialed`, the scheduler's
-    /// `DialOk`) with the pooled connection's id — a reuse is not — and a
-    /// close by the pool's own idle reaper says so (`idle: true`, the
-    /// scheduler's `ConnectionIdle`: no strike).
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_dial_is_reported_and_an_idle_close_says_it_was_idle() {
-        let rig = ts::landed_rig(1).await;
-        let me = ts::bare_node().await;
-        ts::pair(&me, &rig.node).await;
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let pool = CollabPool::with_keep_open(me.endpoint(), tx, Duration::from_millis(300));
-        let provider = rig.node.endpoint_addr().id;
-        let c = pool.get(rig.node.endpoint_addr()).await.unwrap();
-        let id = c.conn.stable_id();
-        let reused = pool.get(rig.node.endpoint_addr()).await.unwrap();
-        drop((c, reused));
-        let ev = tokio::time::timeout(Duration::from_secs(5), rx.recv())
-            .await
-            .expect("the dial is reported")
-            .unwrap();
-        assert_eq!(
-            ev,
-            PoolEvent::Dialed {
-                node: provider,
-                conn_id: id
-            }
-        );
-        let ev = tokio::time::timeout(Duration::from_secs(10), rx.recv())
-            .await
-            .expect("the idle close is reported")
-            .unwrap();
-        assert!(
-            matches!(ev, PoolEvent::Closed { node, conn_id, idle: true, .. } if node == provider && conn_id == id),
-            "one Dialed for two gets, then the idle close: {ev:?}"
-        );
-        assert_eq!(pool.current_conn_id(&provider), None);
     }
 }

@@ -139,7 +139,7 @@ pub fn validate_package_id(package_id: &str) -> Result<()> {
 /// master duplicate key (`files.strong_hash`) and deep verify all store or
 /// compare this exact format.
 ///
-/// Deliberately distinct from [`crate::duplicates::compute_xxhash`], which
+/// Deliberately distinct from `duplicates::compute_xxhash` in `athenaeum-core`, which
 /// SAMPLES (first/middle/last 512 KB) for fast move-verify and the transfer
 /// dedup pre-check. Sampling cannot decide identity: two ERP-produced masters
 /// differ by ONE Float32 pixel — 4 bytes in 77 MiB — and a sampling scheme's
@@ -151,7 +151,7 @@ pub fn validate_package_id(package_id: &str) -> Result<()> {
 /// Streaming xxh3 is read-size independent: the digest equals a one-shot
 /// `xxh3_64` over the whole file whatever the buffer (pinned by
 /// `tests::xxh3_full_file_is_read_size_independent`), which is what lets the
-/// 8 KiB compare loop of [`crate::duplicates::verify_byte_identical_hashing`]
+/// 8 KiB compare loop of `duplicates::verify_byte_identical_hashing` in `athenaeum-core`
 /// bank the same value.
 pub fn xxh3_full_file(path: &Path) -> Result<String> {
     let mut file = File::open(path).with_context(|| format!("open {} for hashing", path.display()))?;

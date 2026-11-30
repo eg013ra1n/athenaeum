@@ -60,7 +60,6 @@ pub mod diagnostics;
 pub mod engine;
 pub mod ingest;
 pub mod models;
-pub mod pairing;
 pub mod receiver;
 pub mod refusal;
 pub mod responder;
@@ -75,6 +74,8 @@ mod engine_tests;
 mod ingest_tests;
 #[cfg(test)]
 mod retention_tests;
+#[cfg(test)]
+mod transport_engine_tests;
 
 pub use cleanup_coord::SharedPackageCleanup;
 pub use dedup::{confirm_candidates, partition_offer, WantSplit};
@@ -83,6 +84,8 @@ pub use engine::{
     CANCELLED_BY_RECEIVER_DETAIL, DEFAULT_ACK_TIMEOUT,
 };
 pub use ingest::{ingest_package, IngestConn, IngestOutcome};
+// Peer addresses, the endpoint address reporter and relay resolution live in `athenaeum-net`.
+pub use athenaeum_net::pairing;
 pub use pairing::{node_id_from_ticket, relay_mode_for, resolve_relays, RelayResolution};
 pub use models::{
     Direction, HistoryQuery, HistoryRow, InboundFileRow, InboundFileState, InboundRow,

@@ -110,13 +110,15 @@ fn collect_files(root: &Path) -> Result<Vec<PkgFile>> {
 /// the readability probe skips it. Being wrong here is never unsafe: too low
 /// costs a needless one-byte read, too high skips a probe on a blob that is in
 /// fact external (which the next serve's fresh import would repair anyway).
-pub(crate) const INLINE_BLOB_MAX_BYTES: u64 = 16 * 1024;
+#[doc(hidden)]
+pub const INLINE_BLOB_MAX_BYTES: u64 = 16 * 1024;
 
 /// Read one byte of `hash` back out of the store — the ONLY call that notices a
 /// dead external path. `has`/`status` answer from the metadata row and happily
 /// report `Complete` for an entry whose file is gone; a range read is what opens
 /// the file. One byte, no temp file, no full read.
-pub(crate) async fn probe_first_byte(store: &Store, hash: Hash) -> Result<()> {
+#[doc(hidden)]
+pub async fn probe_first_byte(store: &Store, hash: Hash) -> Result<()> {
     store
         .blobs()
         .export_ranges(hash, 0..1u64)
@@ -620,7 +622,8 @@ pub async fn import_subset_collection(
 ///   re-fetches, so this tag has to survive that sweep. The trade-off is orphan
 ///   hygiene: see [`fetch_collection_to_dir`] and the release paths in
 ///   [`super::node`]/[`super`] for how a stale in-flight tag is reclaimed.
-pub(crate) fn in_flight_tag(permanent_tag: &str) -> String {
+#[doc(hidden)]
+pub fn in_flight_tag(permanent_tag: &str) -> String {
     format!("in-flight/{permanent_tag}")
 }
 
@@ -643,7 +646,8 @@ pub(crate) fn in_flight_tag(permanent_tag: &str) -> String {
 /// guards) and that open fails. An RPC-layer failure is never this case. The
 /// string check is a belt-and-braces fallback for a NotFound that arrives
 /// wrapped in `io::Error::other` rather than as a kind.
-pub(crate) fn export_source_vanished(err: &iroh_blobs::api::RequestError) -> bool {
+#[doc(hidden)]
+pub fn export_source_vanished(err: &iroh_blobs::api::RequestError) -> bool {
     match err {
         iroh_blobs::api::RequestError::Inner {
             source: iroh_blobs::api::Error::Io(io_err),
@@ -723,10 +727,12 @@ pub(crate) async fn export_child(
 
 /// The extension of a collab landing's temporary file (the watcher ignores
 /// it, spec §9.2).
-pub(crate) const ATHTMP_EXT: &str = "athtmp";
+#[doc(hidden)]
+pub const ATHTMP_EXT: &str = "athtmp";
 
 /// `<target>.athtmp` in the target's directory.
-pub(crate) fn athtmp_path(target: &Path) -> PathBuf {
+#[doc(hidden)]
+pub fn athtmp_path(target: &Path) -> PathBuf {
     let mut s = target.as_os_str().to_owned();
     s.push(".");
     s.push(ATHTMP_EXT);
@@ -738,7 +744,8 @@ pub(crate) fn athtmp_path(target: &Path) -> PathBuf {
 /// passes a default value — nothing armed — and only reads the flags; the
 /// counters let a test COUNT exports instead of assuming them.
 #[derive(Debug, Default)]
-pub(crate) struct ExportHooks {
+#[doc(hidden)]
+pub struct ExportHooks {
     fail_before_export: std::sync::atomic::AtomicBool,
     fail_after_export: std::sync::atomic::AtomicBool,
     fail_direct_export: std::sync::atomic::AtomicBool,
@@ -748,37 +755,42 @@ pub(crate) struct ExportHooks {
 
 impl ExportHooks {
     /// The next landing fails before its export (the old file untouched).
-    #[cfg(test)]
-    pub(crate) fn fail_before_export_once(&self) {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn fail_before_export_once(&self) {
         self.fail_before_export
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// The next TEMP landing fails between its export and its rename.
-    #[cfg(test)]
-    pub(crate) fn fail_after_export_once(&self) {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn fail_after_export_once(&self) {
         self.fail_after_export
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// The next DIRECT export fails with an io error from the store (as a
     /// rename across volumes would), before touching anything.
-    #[cfg(test)]
-    pub(crate) fn fail_direct_export_once(&self) {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn fail_direct_export_once(&self) {
         self.fail_direct_export
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// How many store exports went straight onto a target (DIRECT).
-    #[cfg(test)]
-    pub(crate) fn direct_exports(&self) -> usize {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn direct_exports(&self) -> usize {
         self.direct_exports
             .load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// How many store exports went to a `.athtmp` file (TEMP).
-    #[cfg(test)]
-    pub(crate) fn temp_exports(&self) -> usize {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn temp_exports(&self) -> usize {
         self.temp_exports.load(std::sync::atomic::Ordering::SeqCst)
     }
 
@@ -813,7 +825,8 @@ impl ExportHooks {
 /// must have `size` bytes; anything else (an export that took the in-place
 /// copy arm after all) is a [`LocalFault`], logged — never an unreported
 /// rewrite of the old file.
-pub(crate) async fn export_child_direct(
+#[doc(hidden)]
+pub async fn export_child_direct(
     store: &Store,
     hash: Hash,
     target: &Path,
@@ -894,7 +907,8 @@ pub(crate) async fn export_child_direct(
 /// a landing that stopped after its export and before its rename is reused
 /// when its size AND its BLAKE3 match; one that does not is removed and
 /// exported again.
-pub(crate) async fn export_child_replacing(
+#[doc(hidden)]
+pub async fn export_child_replacing(
     store: &Store,
     hash: Hash,
     target: &Path,
@@ -1013,7 +1027,8 @@ pub(crate) async fn export_child_replacing(
 }
 
 /// Full-file BLAKE3 of `path`, off the runtime.
-pub(crate) async fn blake3_on_blocking(path: &Path) -> Result<Hash> {
+#[doc(hidden)]
+pub async fn blake3_on_blocking(path: &Path) -> Result<Hash> {
     let path = path.to_path_buf();
     tokio::task::spawn_blocking(move || -> Result<Hash> {
         let mut hasher = blake3::Hasher::new();

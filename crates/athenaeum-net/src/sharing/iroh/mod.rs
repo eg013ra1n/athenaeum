@@ -85,10 +85,8 @@ use super::types::{NodeId, PackageId, TransportEvent};
 use super::{FetchSink, ImportProgressSink, SharingTransport};
 use crate::sharing::dedup_responder::DedupResponder;
 
-// The live collab fetch engine; its one production caller (`api::collab_live`)
-// needs `render` + `solver`, so a headless build compiles it for tests only.
-#[cfg(any(test, all(feature = "render", feature = "solver")))]
-pub(crate) mod assign;
+// The live collab fetch engine; its one production caller (`api::collab_live`) is in `athenaeum-core`.
+pub mod assign;
 pub mod blobs;
 pub mod collab_pool;
 pub mod collab_serve;
@@ -135,7 +133,8 @@ pub const COLLAB_BLOBS_ALPN: &[u8] = b"athenaeum/collab-blobs/1";
 /// this exact name, so both the import (serve) and download (fetch) sides pin
 /// with it — never with an auto-named tag.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn package_tag(package_id: &PackageId) -> String {
+#[doc(hidden)]
+pub fn package_tag(package_id: &PackageId) -> String {
     format!("pkg/{}", package_id.0)
 }
 
@@ -151,7 +150,8 @@ pub(crate) const GC_INTERVAL: Duration = Duration::from_secs(900);
 /// interval. Every in-flight collab fetch holds its in-flight tag (P22), so
 /// a short interval never races a transfer. Measured cheap (see the Task 15
 /// report: a GC run over 5,000 entries).
-pub(crate) const COLLAB_GC_INTERVAL: Duration = Duration::from_secs(60);
+#[doc(hidden)]
+pub const COLLAB_GC_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Depth of an endpoint's inbound event channel. Control events are low volume;
 /// this comfortably holds bursts of announces/acks.
@@ -1869,6 +1869,12 @@ impl IrohTransport {
             Ok(result) => result,
             Err(_) => Err(anyhow!("sync control request to {} timed out", hex32(&to))),
         }
+    }
+
+    /// The blob store this transport serves from and fetches into, for tests in other crates that count tags.
+    #[doc(hidden)]
+    pub fn blob_store_for_test(&self) -> &Store {
+        &self.store
     }
 }
 

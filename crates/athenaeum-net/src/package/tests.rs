@@ -8,8 +8,8 @@ use std::path::Path;
 
 use tempfile::tempdir;
 
-use crate::fits_writer::{write_fits_f32, Card, CardValue};
-use crate::models::Frame;
+use athenaeum_fits::models::Frame;
+use starloom::fits_writer::{write_fits_f32, Card, CardValue};
 
 use super::manifest::MANIFEST_VERSION;
 use super::writer::stage_payload_with_reflink;

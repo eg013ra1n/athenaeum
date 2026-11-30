@@ -9,7 +9,7 @@
 //! - the **account layer** — the same public key, base64-encoded, is the
 //!   `devicePubkey` registered with the hub on sign-in.
 //!
-//! There is one key format and one file. [`crate::sync::receiver`] loads the
+//! There is one key format and one file. `sync::receiver` in `athenaeum-core` loads the
 //! transport secret through [`DeviceKey`] so a second identity can never be
 //! minted. The on-disk format + 0600 handling mirror the Perseus loader.
 

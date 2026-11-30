@@ -7,7 +7,7 @@
 //! meets the already shut store — so every app exit and every collab store
 //! swap printed an ERROR that is really the expected end of the task. Each
 //! close announces the one failure it causes via
-//! [`expect_blob_gc_exit`](crate::sharing::iroh::gc_exit::expect_blob_gc_exit);
+//! `expect_blob_gc_exit` (`athenaeum_net::sharing::iroh::gc_exit`);
 //! this layer swallows that many matching events and no more, so a GC run
 //! that fails on its own (the store still open) stays an ERROR.
 

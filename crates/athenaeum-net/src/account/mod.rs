@@ -9,7 +9,7 @@
 //! - [`token_store`] — [`TokenStore`], the device token in the OS keychain with
 //!   a 0600 file fallback. Tokens never touch logs or the DB.
 //!
-//! The command handlers that compose these live in [`crate::api::account`].
+//! The command handlers that compose these live in `api::account` in `athenaeum-core`.
 
 use serde::{Deserialize, Serialize};
 
@@ -29,7 +29,8 @@ pub use token_store::TokenStore;
 ///
 /// Serialized lowercase on the wire — matches the hub JSON
 /// (`"athenaeum"`/`"perseus"`) and the frontend string union.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum DeviceCapability {
     Athenaeum,
@@ -70,7 +71,8 @@ impl Default for DeviceCapability {
 /// Lenient by construction: every field is `#[serde(default)]`, so a device that
 /// has never reported, or an older hub that omits `reportedAt`, still
 /// deserializes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct EndpointAddrReport {
     /// The device's home relay url (`None` when it has no home relay yet).
@@ -88,7 +90,8 @@ pub struct EndpointAddrReport {
 
 /// One device registered under the account (from `GET /devices`). Field casing
 /// matches the hub JSON verbatim so this doubles as the client decode type.
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct AccountDevice {
     pub id: String,
@@ -111,7 +114,8 @@ pub struct AccountDevice {
 
 /// Snapshot of this device's account state, resolvable offline from persisted
 /// settings + local token presence.
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct AccountStatus {
     /// Whether a device token is present locally.

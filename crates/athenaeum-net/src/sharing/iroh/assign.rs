@@ -113,7 +113,8 @@ use crate::sharing::{ProviderEvent, ProviderTelemetrySink};
 /// D4 §6: an assignment whose `bytes_read` has not grown for this long is a
 /// provider failure, error or no error. Upper bound borrowed from libtorrent's
 /// `piece_timeout = 20 s`.
-pub(crate) const STALL_HARD_LIMIT: Duration = Duration::from_secs(20);
+#[doc(hidden)]
+pub const STALL_HARD_LIMIT: Duration = Duration::from_secs(20);
 
 /// D4 §6: consecutive failures before a provider is put in backoff. Reset on
 /// the provider's next success.
@@ -225,7 +226,8 @@ const HEDGE_REEVALUATE_INTERVAL: Duration = Duration::from_millis(250);
 /// A cancelled loser is credited bytes and time only ([`record_cancelled`]): it
 /// is not a failure and it is not a sample of the provider's goodput.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ProviderStats {
+#[doc(hidden)]
+pub struct ProviderStats {
     pub bytes: u64,
     pub children: u32,
     pub failures: u32,
@@ -234,7 +236,8 @@ pub(crate) struct ProviderStats {
 
 /// What one assignment run did, per provider plus the swarm-wide counters.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct AssignmentReport {
+#[doc(hidden)]
+pub struct AssignmentReport {
     pub per_provider: HashMap<EndpointId, ProviderStats>,
     pub stalls: u32,
     /// Hedges ARMED during the run.
@@ -255,7 +258,7 @@ impl AssignmentReport {
     /// twice: the payload the run kept is this minus
     /// [`hedge_bytes`](Self::hedge_bytes), up to the bytes of an attempt that
     /// was dropped before they were imported.
-    pub(crate) fn total_bytes(&self) -> u64 {
+    pub fn total_bytes(&self) -> u64 {
         self.per_provider.values().map(|s| s.bytes).sum()
     }
 
@@ -440,7 +443,8 @@ type Ledger = Arc<Mutex<HedgeLedger>>;
 /// Byte deltas per (item, provider), exact — unlike `ProviderTelemetrySink`
 /// this is fed from our own transfer loop, not the downloader's sampled
 /// channel. Advisory UI data (spec 2026-09-29 §6.2).
-pub(crate) type DeliveredSink = Arc<dyn Fn(&str, [u8; 32], u64) + Send + Sync>;
+#[doc(hidden)]
+pub type DeliveredSink = Arc<dyn Fn(&str, [u8; 32], u64) + Send + Sync>;
 
 /// Knobs for one assignment run.
 #[derive(Clone)]
@@ -470,7 +474,8 @@ pub(crate) struct AssignmentOptions {
 /// ([`HedgeBudget::extend`]).
 ///
 /// `providers` is a [`ProviderSet`], which may be live ([`run_live`]).
-pub(crate) struct FetchItem {
+#[doc(hidden)]
+pub struct FetchItem {
     /// The caller's id for the item (a frame uuid), echoed in the results.
     pub key: String,
     pub request: GetRequest,
@@ -505,8 +510,9 @@ impl FetchItem {
 ///
 /// `Fixed` (tests only) is a list frozen for the call.
 #[derive(Clone)]
-pub(crate) enum ProviderSet {
-    #[cfg(test)]
+#[doc(hidden)]
+pub enum ProviderSet {
+    #[cfg(any(test, feature = "test-support"))]
     Fixed(Arc<Vec<EndpointId>>),
     Live(watch::Receiver<Arc<Vec<EndpointId>>>),
 }
@@ -515,7 +521,7 @@ impl ProviderSet {
     /// The providers right now.
     pub(crate) fn current(&self) -> Arc<Vec<EndpointId>> {
         match self {
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             Self::Fixed(list) => Arc::clone(list),
             Self::Live(rx) => Arc::clone(&rx.borrow()),
         }
@@ -525,7 +531,7 @@ impl ProviderSet {
     /// [`changed`](Self::changed) waits for the NEXT one.
     fn current_seen(&mut self) -> Arc<Vec<EndpointId>> {
         match self {
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             Self::Fixed(list) => Arc::clone(list),
             Self::Live(rx) => Arc::clone(&rx.borrow_and_update()),
         }
@@ -535,7 +541,7 @@ impl ProviderSet {
     /// or a live set whose sender is gone.
     async fn changed(&mut self) -> bool {
         match self {
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             Self::Fixed(_) => false,
             Self::Live(rx) => rx.changed().await.is_ok(),
         }
@@ -545,7 +551,7 @@ impl ProviderSet {
     /// the timer ran out, `false` when a set change woke it early.
     async fn sleep_or_change(&mut self, wait: Duration) -> bool {
         match self {
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             Self::Fixed(_) => {
                 tokio::time::sleep(wait).await;
                 true
@@ -593,7 +599,8 @@ impl std::fmt::Display for RefusedByEveryProvider {
 impl std::error::Error for RefusedByEveryProvider {}
 
 /// Whether a live item failed because every provider refused it.
-pub(crate) fn is_refused_by_every_provider(e: &anyhow::Error) -> bool {
+#[doc(hidden)]
+pub fn is_refused_by_every_provider(e: &anyhow::Error) -> bool {
     e.downcast_ref::<RefusedByEveryProvider>().is_some()
 }
 
@@ -618,15 +625,17 @@ pub(crate) type ProviderAddrs =
 /// provider, dialled with its own transport config at the address `addrs`
 /// gives.
 #[derive(Clone)]
-pub(crate) struct Dialer {
-    pub(crate) pool: Arc<CollabPool>,
-    pub(crate) addrs: ProviderAddrs,
+#[doc(hidden)]
+pub struct Dialer {
+    pub pool: Arc<CollabPool>,
+    pub addrs: ProviderAddrs,
 }
 
 /// One frame handed to [`run_live`], with its own cancel switch: `true`
 /// stops that item alone (a new version, an exclusion, a lost project —
 /// spec §7.4), keeping its verified bytes in the store.
-pub(crate) struct LiveItem {
+#[doc(hidden)]
+pub struct LiveItem {
     pub item: FetchItem,
     pub cancel: watch::Receiver<bool>,
 }
@@ -634,7 +643,8 @@ pub(crate) struct LiveItem {
 /// How one live item ended, sent on [`run_live`]'s `done` channel the
 /// moment it ends.
 #[derive(Debug)]
-pub(crate) enum ItemOutcome {
+#[doc(hidden)]
+pub enum ItemOutcome {
     /// Complete and verified in the store.
     Done,
     /// Cancelled — its switch, or cut at a yield (an item that was not
@@ -649,7 +659,8 @@ pub(crate) enum ItemOutcome {
 /// What the live run learned about a provider, for the scheduler's
 /// per-provider health (spec §7.2, §7.3). None of these is a failed fetch.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum LiveVerdict {
+#[doc(hidden)]
+pub enum LiveVerdict {
     /// `ERR_PERMISSION`: the provider does not serve this hash now. Excluded
     /// for the hash, no strike.
     Refused { provider: EndpointId, hash: Hash },
@@ -666,7 +677,8 @@ pub(crate) enum LiveVerdict {
 type VerdictSink = mpsc::UnboundedSender<LiveVerdict>;
 
 /// Knobs for one [`run_live`].
-pub(crate) struct LiveRunOptions {
+#[doc(hidden)]
+pub struct LiveRunOptions {
     /// The progress deadline ([`STALL_HARD_LIMIT`] in production).
     pub stall_hard_limit: Duration,
     /// Race a hedge for the back half of a slow item.
@@ -1082,7 +1094,8 @@ fn last_failure_cause(states: &States, among: &[EndpointId]) -> Option<String> {
 /// Items still queued in the channel when a yield returns are dropped with
 /// the receiver and get NO outcome on `done`: the caller re-derives them
 /// from its need set (T15).
-pub(crate) async fn run_live(
+#[doc(hidden)]
+pub async fn run_live(
     store: &Store,
     dialer: Dialer,
     mut items: mpsc::Receiver<LiveItem>,

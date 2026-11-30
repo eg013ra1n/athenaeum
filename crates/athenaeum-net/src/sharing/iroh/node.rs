@@ -510,7 +510,7 @@ impl EventDemux {
     }
 
     /// Number of live ack claims (test introspection for the demux).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     fn claim_count(&self) -> usize {
         self.inner
             .lock()
@@ -941,8 +941,9 @@ pub(crate) fn collab_store_dir(root: &Path) -> PathBuf {
 /// collab `<Collaboration root>/.athenaeum/blobs`, plan P1) — with GC every
 /// [`GC_INTERVAL`] (the personal cadence). See [`open_fs_store_with_gc`].
 /// Tests only: production keeps the [`StoreGc`] to end the GC at shutdown.
-#[cfg(test)]
-pub(crate) async fn open_fs_store(dir: &Path) -> Result<Store> {
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub async fn open_fs_store(dir: &Path) -> Result<Store> {
     Ok(open_fs_store_with_gc(dir, GC_INTERVAL).await?.0)
 }
 
@@ -971,7 +972,7 @@ pub(crate) async fn open_fs_store_with_gc(
     // or asked for the production GC on this thread — the production
     // interval never elapses in a test, and every test would otherwise run
     // a GC task per store it opens.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     {
         options.gc = test_gc::config_for_next_store(options.gc.take());
     }
@@ -1051,8 +1052,9 @@ impl StoreGc {
 /// exactly when an untagged entry may be collected. Production never compiles
 /// this; its interval stays [`GC_INTERVAL`] (plan P20: no shorter collab GC in
 /// wave 2).
-#[cfg(test)]
-pub(crate) mod test_gc {
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod test_gc {
     use std::cell::RefCell;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
@@ -1068,14 +1070,14 @@ pub(crate) mod test_gc {
     /// Arm (`Some`) or disarm (`None`) the gate for stores opened later on
     /// this thread. Returns nothing; the caller keeps its `Arc` to open or
     /// close the gate.
-    pub(crate) fn arm(gate: Option<Arc<AtomicBool>>) {
+    pub fn arm(gate: Option<Arc<AtomicBool>>) {
         GATE.with(|g| *g.borrow_mut() = gate);
     }
 
     /// Stores opened later on this thread run the PRODUCTION GC (its real
     /// interval and closable callback) instead of none — for a test of the
     /// GC task's own lifetime (Task 15 R4).
-    pub(crate) fn use_production(on: bool) {
+    pub fn use_production(on: bool) {
         PRODUCTION.with(|p| p.set(on));
     }
 
@@ -1429,7 +1431,8 @@ impl SharedIrohNode {
     }
 
     /// The installed collab serve oracle (tests: whose is it).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
     pub fn collab_serve_oracle(&self) -> Option<Arc<dyn super::collab_serve::ServeOracle>> {
         self.collab_oracle
             .read()
@@ -1453,7 +1456,8 @@ impl SharedIrohNode {
     }
 
     /// Live exchange telemetry for this node (spec 2026-09-29 §6.1).
-    pub(crate) fn exchange_meter(&self) -> Arc<super::exchange_meter::ExchangeMeter> {
+    #[doc(hidden)]
+    pub fn exchange_meter(&self) -> Arc<super::exchange_meter::ExchangeMeter> {
         Arc::clone(&self.exchange_meter)
     }
 
@@ -1462,8 +1466,9 @@ impl SharedIrohNode {
     /// gate reads membership live, so call this right after a membership
     /// snapshot refresh.
     /// The mounted collab store's GC handle (the GC-lifetime test).
-    #[cfg(test)]
-    pub(crate) fn collab_gc_for_test(&self) -> Option<StoreGc> {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn collab_gc_for_test(&self) -> Option<StoreGc> {
         self.collab
             .read()
             .expect("collab slot poisoned")
@@ -1483,7 +1488,8 @@ impl SharedIrohNode {
     }
 
     /// The collab stream gauge itself, for tests that hold a stream busy.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
     pub fn collab_stream_gauge_for_test(&self) -> Arc<StreamGauge> {
         Arc::clone(&self.collab_gauge)
     }
@@ -1524,8 +1530,9 @@ impl SharedIrohNode {
     /// for a child blob / hash-seq-internal / foreign hash.
     /// Test hook (D1 Task 5): the collection hash currently recorded for a role's
     /// package tag, so a test can prove a re-serve reused it instead of importing.
-    #[cfg(test)]
-    pub(crate) fn resolve_served_hash_for_test(
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn resolve_served_hash_for_test(
         &self,
         role: Role,
         package_id: &PackageId,
@@ -1546,8 +1553,9 @@ impl SharedIrohNode {
     /// Test hook (A2b Step 1): a clone of the live endpoint, so a test can dial
     /// providers itself and drive `store.remote()` directly — the only way to
     /// prove what the store tolerates below the assignment loop.
-    #[cfg(test)]
-    pub(crate) fn endpoint_for_test(&self) -> Endpoint {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn endpoint_for_test(&self) -> Endpoint {
         self.endpoint()
     }
 
@@ -1559,21 +1567,24 @@ impl SharedIrohNode {
     /// holder really serve part of the transfer?". Per-provider telemetry is a
     /// sample, so a swarm test that asserts on telemetry alone is asserting on
     /// a sample, not on reality.
-    #[cfg(test)]
-    pub(crate) fn counters_snapshot_for_test(&self) -> TransportCounters {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn counters_snapshot_for_test(&self) -> TransportCounters {
         TransportCounters::snapshot(&self.endpoint())
     }
 
     /// Live ack-claim count (test introspection for the demux).
-    #[cfg(test)]
-    pub(crate) fn active_claims(&self) -> usize {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn active_claims(&self) -> usize {
         self.demux.claim_count()
     }
 
     /// Number of real control-connection dials (test introspection: pooled reuse
     /// keeps this flat across sends to the same peer).
-    #[cfg(test)]
-    pub(crate) fn control_pool_dials(&self) -> u64 {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn control_pool_dials(&self) -> u64 {
         self.control_pool().dials.load(Ordering::Relaxed)
     }
 
@@ -1581,8 +1592,9 @@ impl SharedIrohNode {
     /// transition (or the online-wait seed) without a live relay, so the
     /// `transport_health` derivation can be exercised deterministically (all
     /// loopback binds are relay-disabled). Task 3.3 regression coverage.
-    #[cfg(test)]
-    pub(crate) fn set_relay_health_for_test(&self, health: RelayHealth) {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn set_relay_health_for_test(&self, health: RelayHealth) {
         *self
             .relay_health
             .write()
@@ -1592,8 +1604,9 @@ impl SharedIrohNode {
     /// Test-only: force `uses_relay` on the current net layer so the health
     /// derivation exercises the relay-configured branch without binding a real
     /// relay endpoint (which would do network I/O). Task 3.3 regression coverage.
-    #[cfg(test)]
-    pub(crate) fn force_uses_relay_for_test(&self, uses_relay: bool) {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn force_uses_relay_for_test(&self, uses_relay: bool) {
         self.net.lock().expect("net mutex poisoned").uses_relay = uses_relay;
     }
 
@@ -1681,7 +1694,7 @@ impl SharedIrohNode {
     /// reports only [`relay_connected`](TransportHealth::relay_connected) or
     /// [`direct_only`](TransportHealth::direct_only) — `not_started` (no node) and
     /// `no_relay_map` (signed in, no relay configuration) are api-layer
-    /// derivations in [`crate::api::sync::derive_transport_health`], which owns the
+    /// derivations in `api::sync::derive_transport_health` in `athenaeum-core`, which owns the
     /// sign-in / cached-relay state this layer does not see.
     pub fn transport_health(&self) -> TransportHealth {
         // Relay disabled at bind (direct-only / loopback): there is no home relay,
@@ -1834,7 +1847,7 @@ impl SharedIrohNode {
     /// relay set yields a bare addr and is a no-op — exactly the pre-T7 behavior.
     pub fn add_peer_dial_hint(&self, from: NodeId) {
         let relay_urls = self.relay_urls();
-        match crate::sync::pairing::peer_addr_with_relays(from, &relay_urls) {
+        match crate::pairing::peer_addr_with_relays(from, &relay_urls) {
             Ok(addr) if !addr.is_empty() => self.lookup.add_endpoint_info(addr),
             Ok(_) => {} // no relays resolved → nothing to hint (current behavior)
             Err(e) => tracing::warn!(
@@ -1880,7 +1893,8 @@ impl SharedIrohNode {
     /// The node's single blob store, shared by every role handle (used by tests
     /// + the T3 migration's orphaned-dir cleanup).
     #[allow(dead_code)] // consumed by tests here and by the Task 3 store migration
-    pub(crate) fn store(&self) -> &Store {
+    #[doc(hidden)]
+    pub fn store(&self) -> &Store {
         &self.store
     }
 
@@ -1904,7 +1918,8 @@ impl SharedIrohNode {
     /// (a complete entry above the 16 KiB inline limit, not yet exported by
     /// reference): the collab landing checks it to pick the DIRECT export,
     /// one atomic rename onto the target (Task 11 ruling R1).
-    pub(crate) fn collab_owned_data_path(&self, hash: &Hash) -> Option<PathBuf> {
+    #[doc(hidden)]
+    pub fn collab_owned_data_path(&self, hash: &Hash) -> Option<PathBuf> {
         let slot = match self.collab.read() {
             Ok(slot) => slot,
             Err(e) => {
@@ -3661,7 +3676,8 @@ async fn shut_collab_store(mount: CollabMount) {
 /// Whether `a` and `b` name the same directory: equal as given, or equal once
 /// both resolve (a symlinked or differently spelled Collaboration root must
 /// not re-open a store that is already open).
-pub(crate) fn same_dir(a: &Path, b: &Path) -> bool {
+#[doc(hidden)]
+pub fn same_dir(a: &Path, b: &Path) -> bool {
     if a == b {
         return true;
     }
@@ -5788,7 +5804,7 @@ mod tests {
     }
 
     // A minimal thread-local tracing capture (mirrors the iroh tests.rs layer),
-    // scoped to `athenaeum_core::sharing` so the orphan warn can be asserted
+    // scoped to `athenaeum_net::sharing` so the orphan warn can be asserted
     // without touching the global JSONL subscriber.
     #[derive(Clone, Default)]
     struct CapturedEvent {
@@ -5839,7 +5855,7 @@ mod tests {
             if !event
                 .metadata()
                 .target()
-                .starts_with("athenaeum_core::sharing")
+                .starts_with("athenaeum_net::sharing")
             {
                 return;
             }

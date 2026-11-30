@@ -185,8 +185,9 @@ impl LoopbackTransport {
     /// [`release`](SharingTransport::release) removes the entry, so a test can use
     /// this as the loopback observable for "the batch's blob tags were released"
     /// (the iroh transport's real in-flight/permanent tags have no such peek).
-    #[cfg(test)]
-    pub(crate) fn is_serving(&self, package_id: &str) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn is_serving(&self, package_id: &str) -> bool {
         let reg = self.registry.lock().expect("registry mutex poisoned");
         reg.get(&self.node_id)
             .map(|inbox| inbox.served.contains_key(package_id))
@@ -196,8 +197,9 @@ impl LoopbackTransport {
     /// Test-only: deliver a retired project-announce event to peer `to`, as an
     /// old peer's wire message would arrive. Nothing in production sends it any
     /// more; the receive side still decodes it and ignores it.
-    #[cfg(test)]
-    pub(crate) async fn inject_project_announce(
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub async fn inject_project_announce(
         &self,
         to: NodeId,
         project_id: &str,
@@ -217,8 +219,9 @@ impl LoopbackTransport {
 
     /// Test-only: deliver a retired project-request event to peer `to` (see
     /// [`inject_project_announce`](Self::inject_project_announce)).
-    #[cfg(test)]
-    pub(crate) async fn inject_project_request(
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub async fn inject_project_request(
         &self,
         to: NodeId,
         project_id: &str,
@@ -239,8 +242,9 @@ impl LoopbackTransport {
     /// orphan sweep enumerates these via
     /// [`list_in_flight_tags`](SharingTransport::list_in_flight_tags) and
     /// [`release`](SharingTransport::release)s the orphaned ones.
-    #[cfg(test)]
-    pub(crate) fn seed_in_flight_tag(&self, package_id: &str) {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn seed_in_flight_tag(&self, package_id: &str) {
         self.in_flight
             .lock()
             .expect("in_flight mutex poisoned")
@@ -249,8 +253,9 @@ impl LoopbackTransport {
 
     /// Test-only: whether this endpoint still holds an in-flight download tag for
     /// `package_id` — the observable for "the orphan sweep released (or kept) it".
-    #[cfg(test)]
-    pub(crate) fn has_in_flight_tag(&self, package_id: &str) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn has_in_flight_tag(&self, package_id: &str) -> bool {
         self.in_flight
             .lock()
             .expect("in_flight mutex poisoned")

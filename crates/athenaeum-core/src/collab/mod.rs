@@ -45,3 +45,7 @@ pub mod snapshot;
 // storage marker (available/read-only/unavailable, another device's disk
 // refused, P22). Pure and ungated — no render/solver dependency.
 pub mod storage;
+
+// Transport tests that need this crate's collab fixtures; moved from `athenaeum-net`.
+#[cfg(test)]
+mod transport_tests;

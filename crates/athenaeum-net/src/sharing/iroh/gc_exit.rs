@@ -13,7 +13,7 @@ static PENDING: AtomicUsize = AtomicUsize::new(0);
 
 /// Announce that a blob store's GC task is about to end through a failed run
 /// (called once per `StoreGc::close`).
-pub fn expect_blob_gc_exit() {
+pub(crate) fn expect_blob_gc_exit() {
     PENDING.fetch_add(1, Ordering::SeqCst);
     tracing::debug!("blob store gc closing");
 }

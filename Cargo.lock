@@ -387,6 +387,7 @@ dependencies = [
  "async-trait",
  "athenaeum-core",
  "athenaeum-fits",
+ "athenaeum-net",
  "axum",
  "base64 0.23.0",
  "blake3",
@@ -464,6 +465,43 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "athenaeum-net"
+version = "0.7.2"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "athenaeum-fits",
+ "base64 0.23.0",
+ "blake3",
+ "chrono",
+ "ed25519-dalek",
+ "fd-lock",
+ "hostname",
+ "iroh",
+ "iroh-blobs",
+ "iroh-tickets",
+ "keyring",
+ "libc",
+ "n0-future",
+ "postcard",
+ "reflink-copy",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "starloom",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "ts-rs",
+ "uuid",
+ "walkdir",
+ "wiremock",
+ "xxhash-rust",
 ]
 
 [[package]]

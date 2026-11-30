@@ -1,6 +1,6 @@
 //! The receive-side dedup decision surface the transport drives during the
 //! offer/want/full-hashes handshake. The catalog-backed implementation
-//! (`CatalogDedupResponder`) stays in [`crate::sync::responder`].
+//! (`CatalogDedupResponder`) stays in core's `sync::responder`.
 
 use crate::sharing::iroh::proto::{FullHashEntry, OfferEntry};
 

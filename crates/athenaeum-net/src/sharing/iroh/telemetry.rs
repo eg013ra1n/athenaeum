@@ -30,7 +30,8 @@ use crate::sharing::types::NodeId;
 /// Cumulative transport counters read off the endpoint. Absolute values since
 /// bind; [`delta`](Self::delta) turns two snapshots into the traffic of a window.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct TransportCounters {
+#[doc(hidden)]
+pub struct TransportCounters {
     /// Bytes sent over a relay.
     pub send_relay_bytes: u64,
     /// Bytes sent over a direct IP path (v4 + v6).

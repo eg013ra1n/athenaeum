@@ -8,8 +8,9 @@ use serde::Serialize;
 /// one-shot `online()`-wait outcome (a bound node reports `relay_connected` /
 /// `direct_only`), or, with no node bound, from local sign-in + cached-relay
 /// state (`not_started` / `no_relay_map`). Built by
-/// [`crate::api::sync::derive_transport_health`].
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+/// `api::sync::derive_transport_health` in `athenaeum-core`.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TransportHealth {
     /// One of `"not_started"` (no transport bound yet), `"relay_connected"`
