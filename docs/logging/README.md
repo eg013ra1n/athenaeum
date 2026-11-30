@@ -44,6 +44,29 @@ example `starloom::stacking::run`, `starloom::integration`,
 `starloom::calibration_library` together, and the `archive` category also switches
 `starloom::fs_util` (the `sync_best_effort` fallback lines, which every durable write calls).
 
+Code that moved out of `athenaeum-core` into the Perseus crates (2026-11-30) logs
+under its new crate name. Logs from older builds keep the old spelling, so a grep
+or a log-MCP target query over mixed logs names both:
+
+| Before | Now |
+| ---- | ---- |
+| `athenaeum_core::sharing::…` | `athenaeum_net::sharing::…` |
+| `athenaeum_core::package` | `athenaeum_net::package` |
+| `athenaeum_core::account` | `athenaeum_net::account` |
+| `athenaeum_core::sync::pairing` | `athenaeum_net::pairing` |
+| `athenaeum_core::sync::{engine,store,models,retention,cleanup_coord,diagnostics,display_state,progress_events,content_hash}` | `athenaeum_transfer::{engine,store,models,retention,cleanup_coord,diagnostics,display_state,progress_events,content_hash}` (flat, no `sync::`) |
+| `athenaeum_core::events` | `athenaeum_transfer::events` |
+| `athenaeum_core::{fits_parser,header_fallbacks,coordinates}` (the reader half) | `athenaeum_fits::{fits_parser,header_fallbacks,coordinates}` |
+
+Still `athenaeum_core::sync::…`: the receiver, ingest, `catalog_store`, `dedup`,
+the sender runtime and the status display. The UI's `transport` module switches
+both spellings of the iroh node (`athenaeum_core::sharing::iroh`,
+`athenaeum_net::sharing::iroh`); the test
+`moved_targets_have_both_spellings` in `logging/config.rs` keeps every category
+entry paired. A filter written for the old spelling alone, such as
+`ATHENAEUM_LOG=info,athenaeum_core::sharing=debug`, no longer reaches the moved
+code; write `…,athenaeum_net::sharing=debug` beside it.
+
 The UI shows a banner ("Log level is overridden by ATHENAEUM_LOG on this
 server") while `ATHENAEUM_LOG` is set; UI changes still persist but stay
 inactive.

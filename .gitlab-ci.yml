@@ -43,7 +43,7 @@ variables:
   GIT_CLEAN_FLAGS: -ffdx -e target/ -e .cargo/ -e .npm/
 
 # --- Gate (tags only) ---
-# One refusal before a single build minute is spent: the seven version files
+# One refusal before a single build minute is spent: the ten version files
 # must equal the tag (bump.sh's job to make them so). The other half of the
 # gate is the tests: test:linux and test:windows run in the `build` stage of
 # the tag pipeline on our own runners, and deploy needs both, with

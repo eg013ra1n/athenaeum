@@ -7,7 +7,7 @@
 
 The procedure is the `release` skill (`.claude/skills/release/SKILL.md`): notes
 (`RELEASE_NOTES.md` is the blog post), `scripts/release/bump.sh`, a release
-commit that holds only notes + the seven version files + `Cargo.lock`, a green
+commit that holds only notes + the ten version files (the app's `package.json`, `tauri.conf.json` and eight crates, among them `athenaeum-fits`, `-net` and `-transfer`) + `Cargo.lock`, a green
 `test/<version>` pipeline on our own runners, push, tag. The tag pipeline
 (`.gitlab-ci.yml`) runs `gate → build → deploy → publish → verify → announce`:
 it refuses a tag whose versions disagree, runs the tests again (`test:linux` on

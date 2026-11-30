@@ -243,3 +243,19 @@ paths, the crate map, the `test-support` paragraph), `docs/catalog/README.md` (w
 - How tests that straddle a boundary are split.
 - Coordination with open branches that touch `sync/`, `sharing/` or `collab/` (today: `fix/xisf-escapes`,
   `open-sources`; check before starting).
+
+## As built (2026-11-30)
+
+What differs from the tables above. The approved sections are left as written.
+
+| Item | As built |
+| ---- | ---- |
+| `ServeDecision`, `MTIME_TOLERANCE_SECS` | Moved to `athenaeum-net` with `decide` and `Stamp`: `decide` returns the first and `Stamp::matches` reads the second. |
+| `diagnostics` (and `ConnectClass`) | Went to `athenaeum-transfer`: `TransportHealth` does not name `ConnectClass`, so net does not need it. |
+| Tests that straddle a boundary | Engine-driven transport tests and engine/store tests that need the catalog stay in core: `sync/transport_engine_tests.rs`, `sync/sender_tests.rs`, the `catalog_store.rs` tests and `collab/transport_tests.rs`. |
+| `test_gc` (blob stores never collect unless armed) | Runs under `cfg(any(test, feature = "test-support"))`. No shipped graph can enable `test-support`; `check_perseus_tree.sh` is the tripwire. |
+| `iroh` in `athenaeum-transfer` | Depends on `iroh =1.2.0` directly (`AddrRefresher` names `EndpointAddr`), the same pin as net. |
+| `HistoryRow` doc links | Its two intra-doc links stay verbatim, under an `allow(rustdoc::broken_intra_doc_links)`: ts-rs copies them into `models.ts`. Turning them into code spans is deferred (open-items). |
+| `regex-syntax`, `flate2` | Perseus re-declares `regex-syntax` (`unicode-perl`) and `flate2` (`zlib-rs`) in its own manifest, to keep what it used to get through core; the guard checks both. |
+| `unseed_project` | Stays ungated by the `collab` feature. |
+| Version files | The three new crates track the release version: `scripts/release/bump.sh` and `check_versions.sh` list ten files now (was seven), and the fixture tree of `run_tests.sh` has the three crates. |
