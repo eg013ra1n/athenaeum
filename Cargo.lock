@@ -402,7 +402,6 @@ dependencies = [
  "iroh",
  "iroh-blobs",
  "iroh-tickets",
- "keyring",
  "libc",
  "n0-future",
  "notify",

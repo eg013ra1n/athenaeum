@@ -49,8 +49,24 @@ blake3 = "1.8"
 # diff in athenaeum-core's tests/ts_contract.rs is the real guard.
 ts-rs = { version = "12", features = ["chrono-impl", "no-serde-warnings"], optional = true }
 
-# OS keychain for the hub device-token. Target-scoped on purpose, as in athenaeum-core: `v1` also enables the D-Bus
-# store on unix-non-mac, which the Linux (web/Docker) and headless builds must not carry.
+# OS keychain for the hub device-token (task B4; feature `keychain`, which athenaeum-core turns on). keyring 4 is a thin shim: the
+# platform stores moved into their own crates (`apple-native-keyring-store` /
+# `windows-native-keyring-store`) over a shared `keyring-core`, and the `v1`
+# feature is the compatibility surface that keeps v3's `Entry::new(service,
+# user)` API and picks exactly those two native stores.
+#
+# TARGET-SCOPED ON PURPOSE: `v1` also enables `zbus-secret-service-keyring-store`
+# on unix-non-mac, so an unconditional dependency would drag D-Bus/Secret Service
+# into the Linux (web/Docker) and headless builds. Scoping the dependency to
+# mac/windows keeps those builds free of any store crate at all — they use the
+# file-0600 fallback in `account::token_store` (see that module), which is the
+# only path that module compiles off-mac/windows anyway.
+#
+# Item addressing is unchanged from keyring 3, so tokens written by earlier
+# releases stay readable: macOS = generic password in the User (login) keychain
+# keyed on service+account; Windows = generic credential with target name
+# `{user}.{service}`, UTF-16 blob, CRED_PERSIST_ENTERPRISE. The token is NEVER
+# written to logs or DB.
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 keyring = { version = "4", default-features = false, features = ["v1"], optional = true }
 
