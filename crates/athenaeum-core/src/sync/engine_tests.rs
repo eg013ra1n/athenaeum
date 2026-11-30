@@ -35,7 +35,6 @@ use crate::sync::diagnostics::ConnectClass;
 
 use super::cleanup_coord::SharedPackageCleanup;
 use super::engine::{retry_backoff, PackageCleanupSink, SyncEngineHandle};
-use super::sender::{StartedSender, SyncSenderRuntime};
 use super::store::{StandaloneSyncStore, SyncStore};
 use super::DedupResponder;
 use super::{Direction, HistoryQuery, OutboundFileState, OutboundState, SyncConfig, SyncEngine};
@@ -614,6 +613,76 @@ async fn sender_emits_coarse_progress_and_finished_events() {
         "bounded per-file bars for a single-file package (start + complete), got {file_events}: {evts:?}"
     );
     drop(evts);
+
+    engine.shutdown().await;
+}
+
+/// Review Focus 5 of the crate split: the engine's frontend-facing event NAMES are pinned. One
+/// successful send over the loopback emits exactly the distinct names `emit_event` is called with
+/// in `engine.rs` (`sync-progress`, `sync-file-progress`, `sync-finished`) and nothing else, so a
+/// rename or a new event name during a move fails here rather than silently deafening the UI.
+#[tokio::test]
+async fn engine_emits_the_same_event_names() {
+    let tmp = tempdir().unwrap();
+    let net = LoopbackNetwork::new();
+
+    let receiver = Arc::new(net.endpoint());
+    let receiver_id = receiver.start().await.unwrap().node_id;
+    let _stats = spawn_receiver(receiver.clone(), tmp.path().join("recv"));
+
+    let pkg = build_package(
+        &tmp.path().join("src_names"),
+        "uuid-names",
+        "names.fits",
+        "M42",
+        2048,
+    );
+    let store = Arc::new(StandaloneSyncStore::open(tmp.path().join("sync.db")).unwrap());
+    let events = Arc::new(std::sync::Mutex::new(
+        Vec::<(String, serde_json::Value)>::new(),
+    ));
+    let emitter: Arc<dyn crate::events::ProgressEmitter> =
+        Arc::new(CapturingEmitter(events.clone()));
+    let engine = SyncEngine::spawn_with_emitter(
+        store.clone() as Arc<dyn SyncStore>,
+        Arc::new(net.endpoint()),
+        receiver_id,
+        Some(emitter),
+    );
+
+    let id = engine
+        .enqueue_package(&pkg, None, Vec::new(), PackageLayout::Batch)
+        .await
+        .unwrap();
+    wait_until(
+        || state_of(&store, id) == Some(OutboundState::Confirmed),
+        WAIT,
+    )
+    .await;
+    wait_until(
+        || {
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(n, p)| n == "sync-finished" && p["outcome"].as_str() == Some("confirmed"))
+        },
+        WAIT,
+    )
+    .await;
+
+    let names: std::collections::BTreeSet<String> = events
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(n, _)| n.clone())
+        .collect();
+    let expected: std::collections::BTreeSet<String> =
+        ["sync-file-progress", "sync-finished", "sync-progress"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+    assert_eq!(names, expected, "the engine's emitted event names");
 
     engine.shutdown().await;
 }
@@ -3110,96 +3179,6 @@ fn build_package_multi(
     pkg_dir
 }
 
-/// T3: the personal-sync announce carries the batch's REAL name (the outbound
-/// row's `display_name`) and the REAL file manifest (one `AnnounceFileEntry` per
-/// manifest record), not the T1 empty placeholder. Pre-seeds a NAMED `Queued`
-/// row so crash-resume drives it deterministically — sidestepping the
-/// enqueue→announce race for the name read.
-#[tokio::test]
-async fn announce_carries_batch_name_and_file_manifest() {
-    let tmp = tempdir().unwrap();
-    let net = LoopbackNetwork::new();
-
-    // Started receiver that captures the FIRST announce it sees.
-    let receiver = Arc::new(net.endpoint());
-    let receiver_id = receiver.start().await.unwrap().node_id;
-    type Captured = (Option<String>, Option<Vec<AnnounceFileEntry>>);
-    let captured: Arc<std::sync::Mutex<Option<Captured>>> = Arc::new(std::sync::Mutex::new(None));
-    {
-        let receiver = receiver.clone();
-        let captured = captured.clone();
-        tokio::spawn(async move {
-            let mut events = receiver.events().await;
-            while let Some(event) = events.recv().await {
-                if let TransportEvent::AnnounceReceived {
-                    batch_name, files, ..
-                } = event
-                {
-                    *captured.lock().unwrap() = Some((batch_name, files));
-                    break;
-                }
-            }
-        });
-    }
-
-    // A two-file package + a pre-seeded, NAMED Queued row over the same store.
-    let pkg = build_package_multi(
-        &tmp.path().join("src"),
-        "named",
-        &[
-            ("uuid-a", "a.fits", "M42", 2048),
-            ("uuid-b", "b.fits", "M42", 4096),
-        ],
-    );
-    // `CatalogSyncStore` (over a fresh db) exposes `lock_conn`, so the pre-seed
-    // can set the row's `display_name` directly. Its `open` materialises the same
-    // sync tables the standalone store does.
-    let store = Arc::new(super::store::CatalogSyncStore::open(tmp.path().join("sync.db")).unwrap());
-    let id = store
-        .enqueue(
-            &pkg.to_string_lossy(),
-            receiver_id,
-            None,
-            &[],
-            PackageLayout::Batch,
-        )
-        .unwrap();
-    crate::sync::store::set_outbound_display_name(&store.lock_conn(), id, Some("Orion Nebula"))
-        .unwrap();
-
-    // Spawn the engine over the SAME store — crash-resume drives the named row.
-    let _engine = SyncEngine::spawn(
-        store.clone() as Arc<dyn SyncStore>,
-        Arc::new(net.endpoint()) as Arc<dyn SharingTransport>,
-        receiver_id,
-    );
-
-    wait_until(|| captured.lock().unwrap().is_some(), WAIT).await;
-    let (batch_name, files) = captured
-        .lock()
-        .unwrap()
-        .clone()
-        .expect("an announce was captured");
-
-    assert_eq!(
-        batch_name.as_deref(),
-        Some("Orion Nebula"),
-        "announce carries the row's display_name"
-    );
-    let files = files.expect("v2 announce carries a file manifest");
-    let expected = package::read_manifest(&pkg).unwrap();
-    assert_eq!(files.len(), expected.len(), "one entry per manifest record");
-    let got: HashSet<(String, u64, String)> = files
-        .into_iter()
-        .map(|f| (f.rel_path, f.byte_size, f.frame_uuid))
-        .collect();
-    let want: HashSet<(String, u64, String)> = expected
-        .into_iter()
-        .map(|r| (r.rel_path, r.byte_size, r.frame_uuid))
-        .collect();
-    assert_eq!(got, want, "announce files mirror the package manifest");
-}
-
 /// A [`DedupResponder`] that reports EVERY offered frame as a true duplicate:
 /// nothing is a definite want, and every candidate's full hash "matches" (drop
 /// them all) → the negotiated want is empty.
@@ -4897,52 +4876,6 @@ async fn kick_fires_immediate_attempt_and_resets_backoff() {
     engine.shutdown().await;
 }
 
-/// `kick_all` applies the same immediate-retry reset to every pending slot, and
-/// the app-side [`SyncSenderRuntime::kick_all`] fans it out over every started
-/// engine (fire-and-forget). Driven through the runtime holder to lock that
-/// contract end to end: an engine parked in a long backoff delivers immediately
-/// once the runtime kicks it.
-// multi_thread runtime: same tight timing bound as the other kick tests; a
-// current_thread runtime starves under host load (audit TEST-8).
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn runtime_kick_all_wakes_every_started_engine() {
-    let tmp = tempdir().unwrap();
-    let net = LoopbackNetwork::new();
-
-    let (store, engine, receiver, id) = park_in_long_backoff(&tmp, &net, "kickall").await;
-    let peer = receiver.node_id();
-
-    // Peer online, acking; empty mailbox (offline announces all failed).
-    receiver.start().await.unwrap();
-    let _stats = spawn_receiver(receiver.clone(), tmp.path().join("recv_kickall"));
-
-    // Register the running engine in a fresh sender runtime, then kick every
-    // started engine through it.
-    let runtime = SyncSenderRuntime::new();
-    runtime.lock_inner().await.insert(
-        peer,
-        StartedSender {
-            engine: Arc::new(engine),
-            origin_device: "origin-device".to_string(),
-            peer,
-        },
-    );
-    runtime.kick_all().await;
-
-    // The runtime's fire-and-forget kick collapses the engine's backoff, so the
-    // package delivers well within the >1.2s window it was parked in.
-    wait_until(
-        || state_of(&store, id) == Some(OutboundState::Confirmed),
-        Duration::from_millis(800),
-    )
-    .await;
-    assert_eq!(state_of(&store, id), Some(OutboundState::Confirmed));
-
-    // Drain the runtime and shut the engine down cleanly.
-    let started = runtime.lock_inner().await.remove(&peer).unwrap();
-    started.engine.shutdown().await;
-}
-
 /// Task 6 (the named handle-level acceptance test): `kick_all` resets EVERY
 /// pending slot, not just one. Two packages are parked mid-backoff against an
 /// offline peer (empty mailbox — every offline announce failed, so nothing
@@ -6535,7 +6468,7 @@ async fn a_preparing_row_is_neither_resumed_nor_driven() {
         crate::sync::store::insert_outbound_with_files_in_state(
             &conn,
             &worker_dir.to_string_lossy(),
-            &crate::sync::node_id_hex(&receiver_id),
+            &crate::sharing::types::node_id_hex(&receiver_id),
             Some("Preparing batch"),
             &[AnnounceFileEntry {
                 rel_path: "preparing.fits".to_string(),

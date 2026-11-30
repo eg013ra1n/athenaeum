@@ -7,6 +7,7 @@
 //! [`OutboundState::from_db`] helpers, not serde.
 
 use anyhow::{anyhow, Result};
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::sharing::types::{NodeId, PackageLayout};
@@ -641,6 +642,71 @@ pub struct SyncEventRow {
     pub kind: String,
     /// Optional human detail (e.g. a class-tagged error). `None` for a bare event.
     pub detail: Option<String>,
+}
+
+/// Per-file rollup for one transfer batch (Transfers Status Model v2 §D5),
+/// aggregated from the per-file tables (`sync_outbound_files` /
+/// `sync_inbound_files`) with ONE grouped query per direction per status poll.
+///
+/// `done` and `failed` are mutually exclusive; the remainder (`total - done -
+/// failed`) is still in flight. See
+/// [`crate::sync::store::outbound_file_counts`] for the exact SQL and the
+/// precise definitions:
+/// - **failed** — a file whose per-file `state` is `failed` OR whose `outcome`
+///   starts with `rejected` (the receiver refused it).
+/// - **done** — a file that reached `done`/`uploaded` AND was not rejected
+///   (a user-cancelled file counts as `done`: terminal, not an error).
+/// - **duplicate** — a file the peer already held (`outcome = 'duplicate'`), a
+///   SUBSET of `done` (and of `total`), never a sibling. On the send side these
+///   are the §D4 want-subset exclusions: settled `done` at negotiate, never
+///   transferred — so a raw "done of total" over the full manifest reads
+///   346 of 562 while the receiver, whose announce carries only the want
+///   subset, reads 84 of 300. The sender's progress line subtracts them (files
+///   AND bytes) and says where the rest went ("84 of 300 · 262 already on
+///   peer"). A receiver-ingest duplicate (travelled, then found in the catalog)
+///   lands here too once the ack settles it; inbound rows carry only that kind,
+///   and the receive-side UI ignores the field.
+/// - **total_bytes** — the `byte_size` sum of EVERY row, whatever its state.
+///   Not a progress figure: it is the batch's declared size, known from the
+///   per-file rows alone, which is what a `preparing` row's summary falls back
+///   to while its payload dir (and therefore its manifest) does not exist yet
+///   (transfer-prepare spec §3.8).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferFileCounts {
+    /// Total per-file rows for the batch (0 for a legacy pre-v2 batch with no
+    /// per-file rows — the summary's `file_count` is the manifest fallback).
+    pub total: u32,
+    /// Files that finished transferring and were not rejected.
+    pub done: u32,
+    /// Files that failed or were rejected by the peer.
+    pub failed: u32,
+    /// Files the peer already held (`outcome = 'duplicate'`) — counted INSIDE
+    /// `total` and `done`; see the struct doc for the send-side split.
+    pub duplicate: u32,
+    /// `byte_size` sum of the `duplicate` rows — subtract from the summary's
+    /// manifest-total `byte_size` to get the bytes that actually travel.
+    pub duplicate_bytes: u64,
+    /// `byte_size` sum of every row — the manifest-free total a `preparing`
+    /// row's summary falls back to (spec §3.8).
+    pub total_bytes: u64,
+}
+
+/// Threshold (ms) above which a completed sync store write is logged as slow
+/// (Task 4.1, candidate (b) — SQLite write contention between the sender's and
+/// receiver's separate rusqlite connections). Applied to the two heaviest writes:
+/// the receiver's per-frame ingest transaction (`ingest`) and the sender's
+/// `confirm` ([`store`](super::store)). Well under the 5000ms `busy_timeout` ceiling, so a
+/// contended-but-successful write still surfaces. Instrumentation only — no
+/// behavior change.
+#[doc(hidden)]
+pub const SLOW_STORE_WRITE_MS: u128 = 500;
+
+/// Canonical timestamp rendering for the sync tables: RFC3339 UTC, millisecond
+/// precision, `Z` suffix. Sortable as text, unambiguous across time zones.
+#[doc(hidden)]
+pub fn now_iso() -> String {
+    Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 #[cfg(test)]

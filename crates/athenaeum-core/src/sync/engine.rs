@@ -57,16 +57,17 @@ use crate::package::{self, ManifestRecord, MANIFEST_FILENAME};
 use crate::sharing::iroh::node::BoxFuture;
 use crate::sharing::iroh::proto::OfferEntry;
 use crate::sharing::types::{
-    AnnounceFileEntry, FrameReceipt, NodeId, PackageAnnounce, PackageId, PackageLayout,
-    ReceiptOutcome, RevokeReason, TransportEvent,
+    node_id_hex, AnnounceFileEntry, FrameReceipt, NodeId, PackageAnnounce, PackageId,
+    PackageLayout, ReceiptOutcome, RevokeReason, TransportEvent,
 };
 use crate::sharing::{ImportProgressSink, SharingTransport};
 
 use super::diagnostics::{classify_send_error, ConnectClass};
-use super::models::{Direction, HistoryRow, OutboundFileState, OutboundRow, OutboundState};
-use super::receiver::{SyncFileProgressEvent, SyncFinishedEvent, SyncProgressEvent};
+use super::models::{
+    now_iso, Direction, HistoryRow, OutboundFileState, OutboundRow, OutboundState,
+};
+use super::progress_events::{SyncFileProgressEvent, SyncFinishedEvent, SyncProgressEvent};
 use super::store::SyncStore;
-use super::{node_id_hex, now_iso};
 
 /// Retry-time peer-address re-resolver (iroh hardening T8). Given the engine's
 /// peer, yields the peer's CURRENT dialable [`EndpointAddr`](iroh::EndpointAddr)
@@ -1892,7 +1893,7 @@ impl Worker {
             p.deadline = Instant::now();
             tracing::debug!(
                 package_id = new_head,
-                peer = %super::node_id_hex(&self.peer),
+                peer = %node_id_hex(&self.peer),
                 "absent-peer probe re-elected after the previous head left the queue"
             );
         }
@@ -1907,7 +1908,7 @@ impl Worker {
         if self.peer_state.absent_since.is_none() {
             self.peer_state.absent_since = Some(Instant::now());
             tracing::info!(
-                peer = %super::node_id_hex(&self.peer),
+                peer = %node_id_hex(&self.peer),
                 pending = self.pending.len(),
                 "peer looks absent; parking its queue behind one probe"
             );
@@ -1940,7 +1941,7 @@ impl Worker {
         }
         if was_absent || released > 0 {
             tracing::info!(
-                peer = %super::node_id_hex(&self.peer),
+                peer = %node_id_hex(&self.peer),
                 reason,
                 count = released,
                 "peer reachable; releasing its parked queue"
@@ -3045,12 +3046,12 @@ impl Worker {
                                 if addressing_dead {
                                     self.transport.remove_peer_addr(self.peer);
                                     tracing::info!(
-                                        peer = %super::node_id_hex(&self.peer),
+                                        peer = %node_id_hex(&self.peer),
                                         "retry: invalidated stale peer addressing before refresh"
                                     );
                                 }
                                 tracing::info!(
-                                    peer = %super::node_id_hex(&self.peer),
+                                    peer = %node_id_hex(&self.peer),
                                     "retry: re-resolved peer address"
                                 );
                                 self.transport.add_peer_addr(addr);
@@ -3059,7 +3060,7 @@ impl Worker {
                                 // (hub blip / peer gone). Keep-last-good is correct;
                                 // log the fallback so a stuck retry is not silent.
                                 tracing::warn!(
-                                    peer = %super::node_id_hex(&self.peer),
+                                    peer = %node_id_hex(&self.peer),
                                     "retry: address refresh unavailable; dialing last-known address"
                                 );
                             }
@@ -3470,7 +3471,7 @@ fn build_offer(
     let mut offer = Vec::with_capacity(records.len());
     let mut full_by_rel = HashMap::with_capacity(records.len());
     for r in records {
-        let sampling_hash = crate::duplicates::compute_xxhash(&dir.join(&r.rel_path))
+        let sampling_hash = super::content_hash::compute_xxhash(&dir.join(&r.rel_path))
             .with_context(|| format!("sampling-hash payload {}", r.rel_path))?;
         offer.push(OfferEntry {
             rel_path: r.rel_path.clone(),

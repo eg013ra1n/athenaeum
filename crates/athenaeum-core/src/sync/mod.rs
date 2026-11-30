@@ -43,23 +43,16 @@
 //! `Queued → Announced → Transferring → Delivered → Confirmed`, with `Failed`
 //! terminal (max-attempts exhaustion or explicit cancel).
 
-use chrono::Utc;
-
-/// Threshold (ms) above which a completed sync store write is logged as slow
-/// (Task 4.1, candidate (b) — SQLite write contention between the sender's and
-/// receiver's separate rusqlite connections). Applied to the two heaviest writes:
-/// the receiver's per-frame ingest transaction ([`ingest`]) and the sender's
-/// `confirm` ([`store`]). Well under the 5000ms `busy_timeout` ceiling, so a
-/// contended-but-successful write still surfaces. Instrumentation only — no
-/// behavior change.
-pub(crate) const SLOW_STORE_WRITE_MS: u128 = 500;
-
+pub mod catalog_store;
 pub mod cleanup_coord;
+pub mod content_hash;
 pub mod dedup;
 pub mod diagnostics;
+pub mod display_state;
 pub mod engine;
 pub mod ingest;
 pub mod models;
+pub mod progress_events;
 pub mod receiver;
 pub mod refusal;
 pub mod responder;
@@ -75,6 +68,8 @@ mod ingest_tests;
 #[cfg(test)]
 mod retention_tests;
 #[cfg(test)]
+mod sender_tests;
+#[cfg(test)]
 mod transport_engine_tests;
 
 pub use cleanup_coord::SharedPackageCleanup;
@@ -88,8 +83,9 @@ pub use ingest::{ingest_package, IngestConn, IngestOutcome};
 pub use athenaeum_net::pairing;
 pub use pairing::{node_id_from_ticket, relay_mode_for, resolve_relays, RelayResolution};
 pub use models::{
-    Direction, HistoryQuery, HistoryRow, InboundFileRow, InboundFileState, InboundRow,
+    now_iso, Direction, HistoryQuery, HistoryRow, InboundFileRow, InboundFileState, InboundRow,
     InboundState, OutboundFileRow, OutboundFileState, OutboundRow, OutboundState, SyncEventRow,
+    SLOW_STORE_WRITE_MS,
 };
 pub use refusal::RefusalRefresher;
 pub use retention::{
@@ -108,9 +104,3 @@ pub use status::{
     SyncStatus, TransferFileCounts, TransferFileEntry, TransportHealth,
 };
 pub use store::{ensure_history_columns, CatalogSyncStore, StandaloneSyncStore, SyncStore};
-
-/// Canonical timestamp rendering for the sync tables: RFC3339 UTC, millisecond
-/// precision, `Z` suffix. Sortable as text, unambiguous across time zones.
-pub(crate) fn now_iso() -> String {
-    Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
-}
