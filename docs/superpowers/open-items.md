@@ -2550,6 +2550,15 @@ None open.
   clients of one server process: SSE events go to every tab and there is no per-tab lock. Two tabs have not been tried
   together yet.
 
+- **Owner smoke: Perseus after the crate split** (main `ca84880f`, 2026-11-30; the owner runs it on the rig). A build of
+  Perseus from main (or the next release) on the capture machine, the app on the desktop, paired as usual through the
+  account. Check: (1) new frames in the capture folder are sent and the Transfers tab shows the batch delivered /
+  confirmed; (2) the Library tab shows per-file statuses and a preview renders, ←/→ walks to the next frame; (3) the app's
+  Transfers page shows the incoming batch with the Perseus badge, completed; (4) the frames are in the catalog with
+  object / filter / exposure filled; (5) no unexpected ERROR in either log. Already verified without screens: a release
+  Perseus sent 3 real lights to a release `athenaeum-web` over iroh (byte-identical, catalogued, `confirmed`), CI on Linux
+  and Windows, the Docker image and the arm64 .deb build. A dev-app smoke on a catalog copy cannot pair by dev ticket from
+  the UI: Settings → Sync shows "Show pairing ticket (dev)" only when signed in, and a copy is always signed out.
 - **`fix/xisf-escapes` needs a rebase onto the crate split** (2026-11-30). Its one WIP commit (561a3e02, +43 lines) edits
   `crates/athenaeum-core/src/fits_parser/mod.rs` and `stored_header.rs`, which now live in
   `crates/athenaeum-fits/src/fits_parser/`. Rename detection should carry it; if not, the 43 lines port by hand.
