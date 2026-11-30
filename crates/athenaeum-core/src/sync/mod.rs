@@ -15,6 +15,10 @@
 //!
 //! # Layout
 //!
+//! The engine, store and models modules live in the `athenaeum-transfer` crate and are re-exported
+//! here at their old paths (`crate::sync::{engine, store, models, retention, …}`); the catalog-backed
+//! store, the receiver and the sender runtime stay in core.
+//!
 //! - [`models`] — the persisted row types ([`OutboundRow`], [`HistoryRow`]) and
 //!   the [`OutboundState`] lifecycle enum.
 //! - [`store`] — the [`SyncStore`](store::SyncStore) trait (one DDL, defined

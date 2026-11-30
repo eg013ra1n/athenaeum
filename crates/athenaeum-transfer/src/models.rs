@@ -389,10 +389,6 @@ pub struct OutboundRow {
 /// transfer event (transfer started, confirmed, failed, or cancelled).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-// The field docs below are the generated TypeScript's comments, which stay byte-identical across the crate split; their
-// two intra-doc links name `athenaeum-core` paths (and `package`, which moved to `athenaeum-net`), so rustdoc cannot
-// resolve them from here.
-#[allow(rustdoc::broken_intra_doc_links)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryRow {
     pub frame_uuid: String,
@@ -414,6 +410,9 @@ pub struct HistoryRow {
     /// from the manifest record's [`ProjectStamp`](crate::package::ProjectStamp).
     /// `None` for a personal-sync transfer (no project dimension) — the Transfers
     /// UI shows a project chip only for the collab rows.
+    // The field docs are the generated TypeScript's comments, which stay byte-identical across the crate split; this
+    // intra-doc link names a path in `athenaeum-net`, so rustdoc cannot resolve it from here.
+    #[allow(rustdoc::broken_intra_doc_links)]
     #[serde(default)]
     pub project: Option<String>,
     /// The per-package batch key this frame-transfer belonged to (Task 14) — the
@@ -424,6 +423,8 @@ pub struct HistoryRow {
     /// same key from the outbound / inbound row to join a package's per-frame
     /// verdicts back to its manifest. Legacy rows written before this column stay
     /// `None`.
+    // Same intra-doc-link note as on `project`: the link names a path in `athenaeum-core`.
+    #[allow(rustdoc::broken_intra_doc_links)]
     #[serde(default)]
     pub package_id: Option<String>,
     /// The human batch name this transfer belonged to (Transfers Status Model v2,

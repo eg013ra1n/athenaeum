@@ -30,8 +30,8 @@ ts-rs = { version = "12", features = ["chrono-impl", "no-serde-warnings"], optio
 libc = "0.2"
 
 [features]
-# ts-rs derives on the types the app generates TypeScript for (the progress events and the transfer file counts);
-# never in default.
+# ts-rs derives on the types the app generates TypeScript for (the events, `TransferFileCounts`, `OutboundState`,
+# `InboundState`, `Direction`, `HistoryRow`, `OutboundFileState`, `InboundFileState`); never in default.
 ts = ["dep:ts-rs", "athenaeum-net/ts"]
 # The transport doubles (`LoopbackTransport`, ...) the engine's own tests drive; never in default.
 test-support = ["athenaeum-net/test-support"]

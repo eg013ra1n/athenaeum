@@ -52,7 +52,7 @@ pub fn peer_looks_absent(last_error: Option<&str>) -> bool {
 ///
 /// `receiver_busy` means: a sibling package addressed to this row's peer is being
 /// served BY US right now, and this row is not that package (the api layer enforces
-/// the "not that package" half — see `crate::api::sync::row_receiver_busy`). It is
+/// the "not that package" half — see `athenaeum_core::api::sync::row_receiver_busy`). It is
 /// a live, decaying signal: once the peer stops pulling it goes false and the
 /// ack-timeout ladder takes over exactly as it does today.
 ///
@@ -182,7 +182,7 @@ mod tests {
     /// Honest-labeling guard: the package the receiver is ACTUALLY pulling is never
     /// the one queued behind something. The api layer encodes that by passing
     /// `receiver_busy = false` for the active row (see
-    /// `crate::api::sync::row_receiver_busy`); here we pin the pure half — the same
+    /// `athenaeum_core::api::sync::row_receiver_busy`); here we pin the pure half — the same
     /// row reads as its raw/waiting self the moment the flag is off.
     #[test]
     fn the_actively_served_package_never_reads_queued() {

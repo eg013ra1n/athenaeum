@@ -287,14 +287,25 @@ mod tests {
 
     #[test]
     fn moved_targets_have_both_spellings() {
-        // Code that moved into `athenaeum-net` logs under `athenaeum_net::<module path>`: every category entry
-        // naming the old `athenaeum_core::sharing…`, `…::package…`, `…::account…` or `…::sync::pairing` spelling
-        // needs its new partner beside it, or the Settings switch stops covering the moved code.
-        const MOVED: [(&str, &str); 4] = [
+        // Code that moved into `athenaeum-net` logs under `athenaeum_net::<module path>` and code that moved into
+        // `athenaeum-transfer` under `athenaeum_transfer::<module>` (flat, no `sync::`): every category entry naming
+        // the old `athenaeum_core::…` spelling needs its new partner beside it, or the Settings switch stops
+        // covering the moved code.
+        const MOVED: [(&str, &str); 14] = [
             ("athenaeum_core::sharing", "athenaeum_net::sharing"),
             ("athenaeum_core::package", "athenaeum_net::package"),
             ("athenaeum_core::account", "athenaeum_net::account"),
             ("athenaeum_core::sync::pairing", "athenaeum_net::pairing"),
+            ("athenaeum_core::sync::engine", "athenaeum_transfer::engine"),
+            ("athenaeum_core::sync::store", "athenaeum_transfer::store"),
+            ("athenaeum_core::sync::models", "athenaeum_transfer::models"),
+            ("athenaeum_core::sync::retention", "athenaeum_transfer::retention"),
+            ("athenaeum_core::sync::cleanup_coord", "athenaeum_transfer::cleanup_coord"),
+            ("athenaeum_core::sync::diagnostics", "athenaeum_transfer::diagnostics"),
+            ("athenaeum_core::sync::display_state", "athenaeum_transfer::display_state"),
+            ("athenaeum_core::sync::progress_events", "athenaeum_transfer::progress_events"),
+            ("athenaeum_core::sync::content_hash", "athenaeum_transfer::content_hash"),
+            ("athenaeum_core::events", "athenaeum_transfer::events"),
         ];
         for (module, targets) in MODULE_TARGETS.iter() {
             for t in targets.iter() {

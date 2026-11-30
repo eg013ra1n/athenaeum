@@ -1,9 +1,10 @@
 //! [`CatalogSyncStore`]: the sync store over the **app catalog** SQLite file (task A7).
 //!
-//! It is the catalog half of the history store: the trait, the DDL and the shared SQL helpers stay
-//! in [`super::store`]; this file adds the connection into the catalog file and the two catalog
-//! reads the dedup responder makes (`db::find_files_by_content_hashes`, `db::bank_strong_hash`).
-//! `super::store` re-exports it at its old path.
+//! It is the catalog half of the history store: the trait, the DDL and the shared SQL helpers live
+//! in `athenaeum_transfer::store` (the `models` and `store` modules of `athenaeum-transfer`, which core
+//! re-exports at `crate::sync::{models, store}`); this file adds the connection into the catalog file
+//! and the two catalog reads the dedup responder makes (`db::find_files_by_content_hashes`,
+//! `db::bank_strong_hash`). `super::store` re-exports it at its old path.
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -15,11 +16,11 @@ use crate::sharing::types::{
     node_id_hex, AnnounceFileEntry, FrameReceipt, NodeId, PackageId, PackageLayout,
 };
 
-use super::models::{
+use athenaeum_transfer::models::{
     now_iso, Direction, HistoryQuery, HistoryRow, OutboundFileRow, OutboundFileState, OutboundRow,
     OutboundState,
 };
-use super::store::{
+use athenaeum_transfer::store::{
     DDL_HISTORY,
     DDL_INBOUND,
     DDL_INBOUND_FILES,

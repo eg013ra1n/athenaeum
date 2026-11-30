@@ -89,7 +89,7 @@ pub const DEFAULT_ACK_TIMEOUT: Duration = Duration::from_secs(30);
 ///   (`src/components/transfers/presentation.ts:83` — keep the TS literal in sync
 ///   by hand, it cannot share a Rust const);
 /// - the api layer's declined-resend branch
-///   (`crate::api::sync::resend_declined_as_new_transfer`) keys on it to divert a
+///   (`athenaeum_core::api::sync::resend_declined_as_new_transfer`) keys on it to divert a
 ///   Resend into a NEW batch identity (decline stays final per the old
 ///   `batch_uuid`; the re-ask mints a fresh one).
 pub const CANCELLED_BY_RECEIVER_DETAIL: &str = "cancelled by receiver";
