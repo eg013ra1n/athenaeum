@@ -7,51 +7,10 @@ use std::time::Duration;
 
 use crate::geometry::ransac::SplitMix64;
 
-pub const MTIME_TOLERANCE_SECS: i64 = 2;
+pub use crate::sharing::iroh::collab_serve::{Stamp, MTIME_TOLERANCE_SECS};
 pub const SWEEP_HEALTHY: Duration = Duration::from_secs(3600);
 pub const SWEEP_DEGRADED: Duration = Duration::from_secs(300);
 pub const SWEEP_JITTER: f64 = 0.25;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Stamp {
-    pub size: u64,
-    pub mtime: i64,
-}
-
-impl Stamp {
-    pub fn of(meta: &std::fs::Metadata) -> Stamp {
-        let mtime = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
-        Stamp {
-            size: meta.len(),
-            mtime,
-        }
-    }
-
-    /// The wave-2 `size_mtime_seen` format, `"<len>:<mtime_secs>"`.
-    pub fn parse(s: &str) -> Option<Stamp> {
-        let (a, b) = s.split_once(':')?;
-        Some(Stamp {
-            size: a.parse().ok()?,
-            mtime: b.parse().ok()?,
-        })
-    }
-
-    pub fn encode(&self) -> String {
-        format!("{}:{}", self.size, self.mtime)
-    }
-
-    pub fn matches(&self, other: &Stamp) -> bool {
-        // `abs_diff`, not `(a - b).abs()`: the plain subtraction can overflow
-        // `i64` (and panic in a debug build) for the pathological mtimes a
-        // corrupt filesystem or a bad clock can produce.
-        self.size == other.size && self.mtime.abs_diff(other.mtime) <= MTIME_TOLERANCE_SECS as u64
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StatVerdict {

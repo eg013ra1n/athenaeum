@@ -200,8 +200,8 @@ async fn cmd_run(config: Option<Config>, config_path: PathBuf) -> Result<()> {
 
 /// `status`: read-only summary to stdout. No engine/transport is started.
 async fn cmd_status(config: Config) -> Result<()> {
-    use athenaeum_core::sync::store::StandaloneSyncStore;
-    use athenaeum_core::sync::SyncStore;
+    use athenaeum_transfer::store::StandaloneSyncStore;
+    use athenaeum_transfer::SyncStore;
 
     // Human-facing CLI output on stdout (documented exemption from zero-print).
     println!("Perseus status");

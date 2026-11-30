@@ -7,10 +7,24 @@ Athenaeum instance over an encrypted peer-to-peer link. No catalog and no deskto
 UI — one binary, a TOML file, and an optional read-only [status page](#web-status-page),
 meant to run as a `systemd` / `launchd` service.
 
-It is deliberately lightweight: Perseus depends on `athenaeum-core` with
-`default-features = false`, so it pulls **none** of the image-rendering
-(`rustafits`) or plate-solving (`solvemyastro`) machinery. Only header parsing,
-the package format, the sync engine, and the iroh transport come along.
+It is deliberately lightweight: Perseus does not depend on `athenaeum-core`. It
+builds on three small crates, so it pulls **none** of the catalog, the
+image-rendering (`rustafits`) or the plate-solving (`solvemyastro`) machinery:
+
+| Crate | What Perseus uses it for |
+| ---- | ---- |
+| `athenaeum-fits` | the FITS/XISF header reader and the keyword rules |
+| `athenaeum-net` | the iroh node, the package format, the hub client and pairing |
+| `athenaeum-transfer` | the durable send engine, the history store and retention |
+
+Perseus also declares `regex-syntax` and `flate2` (with `zlib-rs`) itself, to keep
+the regex classes and the zlib backend it used to get through core.
+
+A guard keeps it that way: `.gitlab/ci/scripts/check_perseus_tree.sh` (job
+`check:headless-core`) fails when `athenaeum-core` or another heavy crate shows up
+in Perseus's dependency tree (both packaged variants), when a shipped build
+switches on a `test-support` feature, or when the `regex-syntax` and `flate2`
+features above are lost.
 
 ## What it does
 

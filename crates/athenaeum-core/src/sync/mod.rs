@@ -15,6 +15,10 @@
 //!
 //! # Layout
 //!
+//! The engine, store and models modules live in the `athenaeum-transfer` crate and are re-exported
+//! here at their old paths (`crate::sync::{engine, store, models, retention, …}`); the catalog-backed
+//! store, the receiver and the sender runtime stay in core.
+//!
 //! - [`models`] — the persisted row types ([`OutboundRow`], [`HistoryRow`]) and
 //!   the [`OutboundState`] lifecycle enum.
 //! - [`store`] — the [`SyncStore`](store::SyncStore) trait (one DDL, defined
@@ -43,41 +47,30 @@
 //! `Queued → Announced → Transferring → Delivered → Confirmed`, with `Failed`
 //! terminal (max-attempts exhaustion or explicit cancel).
 
-use anyhow::{anyhow, Result};
-use chrono::Utc;
-
-use crate::sharing::types::NodeId;
-
-/// Threshold (ms) above which a completed sync store write is logged as slow
-/// (Task 4.1, candidate (b) — SQLite write contention between the sender's and
-/// receiver's separate rusqlite connections). Applied to the two heaviest writes:
-/// the receiver's per-frame ingest transaction ([`ingest`]) and the sender's
-/// `confirm` ([`store`]). Well under the 5000ms `busy_timeout` ceiling, so a
-/// contended-but-successful write still surfaces. Instrumentation only — no
-/// behavior change.
-pub(crate) const SLOW_STORE_WRITE_MS: u128 = 500;
-
-pub mod cleanup_coord;
+pub mod catalog_store;
+pub use athenaeum_transfer::cleanup_coord;
+pub use athenaeum_transfer::content_hash;
 pub mod dedup;
-pub mod diagnostics;
-pub mod engine;
+pub use athenaeum_transfer::diagnostics;
+pub use athenaeum_transfer::display_state;
+pub use athenaeum_transfer::engine;
 pub mod ingest;
-pub mod models;
-pub mod pairing;
+pub use athenaeum_transfer::models;
+pub use athenaeum_transfer::progress_events;
 pub mod receiver;
 pub mod refusal;
 pub mod responder;
-pub mod retention;
+pub use athenaeum_transfer::retention;
 pub mod sender;
 pub mod status;
 pub mod store;
 
 #[cfg(test)]
-mod engine_tests;
-#[cfg(test)]
 mod ingest_tests;
 #[cfg(test)]
-mod retention_tests;
+mod sender_tests;
+#[cfg(test)]
+mod transport_engine_tests;
 
 pub use cleanup_coord::SharedPackageCleanup;
 pub use dedup::{confirm_candidates, partition_offer, WantSplit};
@@ -86,10 +79,13 @@ pub use engine::{
     CANCELLED_BY_RECEIVER_DETAIL, DEFAULT_ACK_TIMEOUT,
 };
 pub use ingest::{ingest_package, IngestConn, IngestOutcome};
+// Peer addresses, the endpoint address reporter and relay resolution live in `athenaeum-net`.
+pub use athenaeum_net::pairing;
 pub use pairing::{node_id_from_ticket, relay_mode_for, resolve_relays, RelayResolution};
 pub use models::{
-    Direction, HistoryQuery, HistoryRow, InboundFileRow, InboundFileState, InboundRow,
+    now_iso, Direction, HistoryQuery, HistoryRow, InboundFileRow, InboundFileState, InboundRow,
     InboundState, OutboundFileRow, OutboundFileState, OutboundRow, OutboundState, SyncEventRow,
+    SLOW_STORE_WRITE_MS,
 };
 pub use refusal::RefusalRefresher;
 pub use retention::{
@@ -100,6 +96,7 @@ pub use receiver::{
     SyncProgressEvent, SyncReceiver, SyncReceiverHandle, SyncRuntime,
     DEFAULT_MAX_CONCURRENT_RECEIVES,
 };
+pub use crate::sharing::types::{node_id_from_hex, node_id_hex};
 pub use responder::{CatalogDedupResponder, DedupResponder};
 pub use sender::{PrepareRuntime, StartedSender, SyncSenderRuntime};
 pub use status::{
@@ -107,36 +104,3 @@ pub use status::{
     SyncStatus, TransferFileCounts, TransferFileEntry, TransportHealth,
 };
 pub use store::{ensure_history_columns, CatalogSyncStore, StandaloneSyncStore, SyncStore};
-
-/// Canonical timestamp rendering for the sync tables: RFC3339 UTC, millisecond
-/// precision, `Z` suffix. Sortable as text, unambiguous across time zones.
-pub(crate) fn now_iso() -> String {
-    Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
-}
-
-/// Lowercase-hex rendering of a 32-byte node id (64 chars), used as the stored
-/// `peer` / `peer_device` column value. `pub` (not `pub(crate)`) so Perseus (an
-/// external crate) shares this one implementation instead of a local copy
-/// (task M1 review minor (c)).
-pub fn node_id_hex(id: &NodeId) -> String {
-    let mut s = String::with_capacity(64);
-    for b in id {
-        s.push_str(&format!("{b:02x}"));
-    }
-    s
-}
-
-/// Parse the 64-char lowercase-hex form produced by [`node_id_hex`] back into a
-/// [`NodeId`]. Errors on wrong length or non-hex input. `pub` for the same
-/// reason as [`node_id_hex`].
-pub fn node_id_from_hex(s: &str) -> Result<NodeId> {
-    if s.len() != 64 {
-        return Err(anyhow!("node id hex must be 64 chars, got {}", s.len()));
-    }
-    let mut out = [0u8; 32];
-    for (i, byte) in out.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16)
-            .map_err(|e| anyhow!("invalid node id hex: {e}"))?;
-    }
-    Ok(out)
-}

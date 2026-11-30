@@ -22,8 +22,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use athenaeum_core::sharing::iroh::node::SharedIrohNode;
-use athenaeum_core::sync::{SharedPackageCleanup, SyncEngineHandle};
+use athenaeum_net::sharing::iroh::node::SharedIrohNode;
+use athenaeum_transfer::{SharedPackageCleanup, SyncEngineHandle};
 use tokio::sync::{watch, Notify};
 use tokio::task::JoinHandle;
 
@@ -123,7 +123,7 @@ pub trait ManagedAgent: Send + 'static {
     }
     /// The running agent's shared iroh node (W1 T1.6). The web
     /// `PUT /api/upload-limit` calls
-    /// [`set_upload_limit`](athenaeum_core::sharing::iroh::node::SharedIrohNode::set_upload_limit)
+    /// [`set_upload_limit`](athenaeum_net::sharing::iroh::node::SharedIrohNode::set_upload_limit)
     /// on it so an upload-cap edit applies live. Defaults to `None` — like
     /// [`engines`](Self::engines), so fakes and the loopback injection path (which
     /// bind no node) need no change; the production impl returns the bound node.
@@ -525,7 +525,7 @@ pub fn production_launcher() -> Launcher {
 /// icon + web banner) until the typo is fixed. The fallback is loopback-only, so
 /// the non-loopback-needs-a-token rule is never weakened.
 pub async fn start_supervised(config_path: PathBuf) -> Result<SupervisorHandle> {
-    use athenaeum_core::sync::store::StandaloneSyncStore;
+    use athenaeum_transfer::store::StandaloneSyncStore;
 
     use crate::account::PairingCache;
     use crate::batch_store::BatchStore;

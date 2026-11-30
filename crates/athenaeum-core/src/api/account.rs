@@ -527,6 +527,18 @@ pub(crate) fn store_token_for_test(ctx: &ServiceContext, token: &str) -> Result<
 mod tests {
     use super::*;
 
+    /// The desktop builds carry the OS keychain: `athenaeum-net`'s `keychain` feature is switched on by this
+    /// crate's manifest. A manifest that drops it would silently move the hub token of a macOS or Windows
+    /// install into a file, so the compiled-in switch is pinned here.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn desktop_builds_keep_the_os_keychain() {
+        assert!(
+            crate::account::token_store::KEYCHAIN_COMPILED,
+            "athenaeum-core must enable athenaeum-net/keychain"
+        );
+    }
+
     /// Dev builds must NEVER touch the OS keychain: an ad-hoc-signed debug
     /// binary can't hold a keychain ACL grant, so the prompt re-fires on every
     /// rebuild (owner pain, 2026-07-10). This pins the `debug_assertions`

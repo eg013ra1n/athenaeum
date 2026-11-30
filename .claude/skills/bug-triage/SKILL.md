@@ -24,6 +24,16 @@ Each report is one JSONL file — the app's `tracing` log
 ```
 
 - `target` = Rust module path; `span.name` = the Tauri command / Axum route.
+- Since 2026-11-30 the personal-sync transport and send side log under their own crate names; logs from older builds keep the old spelling, so grep for both:
+
+  | Old target | New target |
+  | ---- | ---- |
+  | `athenaeum_core::sharing`, `::package`, `::account` | `athenaeum_net::sharing`, `::package`, `::account` |
+  | `athenaeum_core::sync::pairing` | `athenaeum_net::pairing` |
+  | `athenaeum_core::sync::{engine,store,retention,models,…}` | `athenaeum_transfer::{engine,store,retention,models,…}` |
+  | `athenaeum_core::{fits_parser,header_fallbacks}` (reader half) | `athenaeum_fits::{fits_parser,header_fallbacks}` |
+
+  Receiver, ingest and the catalog store stay `athenaeum_core::sync::…`.
 - `fields.message` is a **short stable phrase** (project logging convention) —
   `rg "exact phrase" crates/` finds the emit site directly.
 - `"message":"close"` with `time.busy`/`time.idle` = command-boundary span
@@ -147,6 +157,7 @@ F=Incoming/<file>.jsonl
 grep '"level":"ERROR"' $F                                      # all errors
 grep '"level":"WARN"' $F | python3 -c "import sys,json;from collections import Counter;c=Counter(json.loads(l)['fields'].get('message','') for l in sys.stdin);[print(n,m) for m,n in c.most_common(15)]"
 grep '"target":"athenaeum_core::scanner' $F | head -50          # by module
+grep -E '"target":"athenaeum_(core::sharing|net::sharing)' $F | head -50   # a moved module: old and new spelling
 grep '"timestamp":"2026-07-18T06:4' $F                          # time window
 python3 -c "import json,sys;[print(json.dumps(json.loads(l),indent=1)) for l in open('$F') if 'phrase' in l]"  # pretty-print matches
 ```

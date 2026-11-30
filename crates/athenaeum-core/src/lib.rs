@@ -2,7 +2,7 @@
 // Shared business logic for desktop (Tauri) and web (Axum) frontends
 
 pub mod models;
-pub mod coordinates;
+pub use athenaeum_fits::coordinates;
 pub mod paths;
 pub mod fingerprint;
 pub mod calibration;
@@ -18,7 +18,7 @@ pub mod duplicates;
 pub mod relinking;
 pub mod frames_set_metadata;
 pub mod logging;
-pub mod events;
+pub use athenaeum_transfer::events;
 pub use starloom::{geometry, resample};
 // Local-vs-network filesystem detection. Ungated (std/libc/windows-sys only):
 // `integration::read_concurrency` and `collab::storage::sweep`'s network-
@@ -81,17 +81,11 @@ pub mod integration;
 pub mod calibration_library;
 // ZIP archives in the catalog: the one module that opens a zip (directory, headers, extraction).
 pub mod zip_store;
-// Personal-sync transport layer (Stage I). Transport-agnostic trait +
-// in-process mock; ungated so the headless agent build includes it. No
-// render/solver deps.
-pub mod sharing;
-// Portable package format (NDJSON manifest + payload files) for Stage I sync.
-// Ungated — no render/solver deps, compiles in the headless build.
-pub mod package;
 // Sender-side sync engine (Stage I, task A4): SyncStore + outbound state machine
 // + worker over a SharingTransport. Ungated — pure rusqlite/tokio, no
 // render/solver deps, compiles in the headless build.
 pub mod sync;
-// App account layer (Stage II, task B4): hub client, the shared iroh device
-// identity, OS-keychain token store. Ungated — no render/solver deps.
-pub mod account;
+// The personal-sync transport (`sharing`: the iroh node, the wire, the loopback), the portable package format
+// (`package`) and the app account layer (`account`: hub client, device identity, token store) live in
+// `athenaeum-net`; core re-exports them at their old paths. Ungated — no render/solver deps.
+pub use athenaeum_net::{account, package, sharing};

@@ -14,21 +14,24 @@
 //!   already-sent file is never re-enqueued across a restart; a genuinely
 //!   modified file (same path, different content) IS re-enqueued.
 //!
-//! Fixtures are generated in-test with core's sanctioned `fits_writer`.
+//! Fixtures are generated in-test with starloom's `fits_writer`.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use athenaeum_core::fits_writer::keywords::{FrameKind, HeaderBuilder};
-use athenaeum_core::fits_writer::write_fits_f32;
-use athenaeum_core::package;
-use athenaeum_core::sharing::loopback::{FaultPlan, LoopbackNetwork, LoopbackTransport};
-use athenaeum_core::sharing::types::{FrameReceipt, ReceiptOutcome, TransportEvent};
-use athenaeum_core::sharing::{noop_fetch_sink, SharingTransport};
-use athenaeum_core::sync::store::StandaloneSyncStore;
-use athenaeum_core::sync::{HistoryQuery, HistoryRow, OutboundState, SyncStore};
+use athenaeum_net::package;
+use athenaeum_net::sharing::loopback::{FaultPlan, LoopbackNetwork, LoopbackTransport};
+use athenaeum_net::sharing::types::{FrameReceipt, ReceiptOutcome, TransportEvent};
+use athenaeum_net::sharing::{noop_fetch_sink, SharingTransport};
+use athenaeum_transfer::store::StandaloneSyncStore;
+use athenaeum_transfer::{HistoryQuery, HistoryRow, OutboundState, SyncStore};
+use starloom::fits_writer::write_fits_f32;
+
+// The fixture header cards, shared with the unit tests (the file names no `crate::` item).
+#[path = "../src/fixture_cards.rs"]
+mod fixture_cards;
 
 use perseus::config::{Config, Mode, RetentionConfig, RetentionPolicy};
 use perseus::run::Agent;
@@ -38,15 +41,9 @@ use tower::ServiceExt; // ServiceExt::oneshot drives the router in-process
 
 const WAIT: Duration = Duration::from_secs(30);
 
-/// A valid single-frame FITS written via core's writer (atomic tmp+rename).
+/// A valid single-frame FITS written via starloom's writer (atomic tmp+rename).
 fn write_fixture_fits(path: &Path, object: &str) {
-    let cards = HeaderBuilder::new(FrameKind::Light)
-        .object(object)
-        .exptime(60.0)
-        .filter("Ha")
-        .instrume("TestCam")
-        .build()
-        .expect("build header");
+    let cards = fixture_cards::light_fixture_cards(object, 60.0);
     let data = vec![0.0f32; 8 * 8];
     write_fits_f32(path, 8, 8, 1, &data, &cards).expect("write fixture fits");
 }
@@ -489,13 +486,7 @@ async fn modified_file_is_reenqueued_after_restart() {
     // Rewrite the file in place: different dimensions guarantee a different
     // byte size regardless of filesystem mtime resolution.
     tokio::time::sleep(Duration::from_millis(50)).await;
-    let cards = HeaderBuilder::new(FrameKind::Light)
-        .object("M81")
-        .exptime(120.0)
-        .filter("Ha")
-        .instrume("TestCam")
-        .build()
-        .expect("build header");
+    let cards = fixture_cards::light_fixture_cards("M81", 120.0);
     let data_px = vec![0.0f32; 16 * 16];
     write_fits_f32(&path, 16, 16, 1, &data_px, &cards).expect("rewrite fixture fits");
 
@@ -860,7 +851,7 @@ async fn declined_then_operator_divert_mints_new_batch_and_delivers() {
             agent.store().all_outbound(10).unwrap().first().is_some_and(|r| {
                 r.state == OutboundState::Cancelled
                     && r.last_error.as_deref()
-                        == Some(athenaeum_core::sync::CANCELLED_BY_RECEIVER_DETAIL)
+                        == Some(athenaeum_transfer::CANCELLED_BY_RECEIVER_DETAIL)
             })
         },
         WAIT,

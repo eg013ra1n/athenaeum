@@ -1,0 +1,96 @@
+[package]
+name = "athenaeum-net"
+version = "0.7.2"
+description = "Athenaeum personal-sync transport: the iroh node, the wire, the package format, the hub client and pairing"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+chrono = { version = "0.4", features = ["serde"] }
+anyhow = "1"
+walkdir = "2"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+uuid = { version = "1", features = ["v4", "v5"] }
+# TLS backend is selected EXPLICITLY, as in athenaeum-core: reqwest 0.13's default would drag aws-lc-sys (cmake + nasm)
+# into every build; the feature list is core's, so the two crates unify to one reqwest.
+reqwest = { version = "0.13", default-features = false, features = [
+    "native-tls-no-alpn",
+    "charset",
+    "http2",
+    "system-proxy",
+    "blocking",
+    "json",
+    "form",
+    "query",
+    "stream",
+] }
+# "rt-multi-thread" is needed for `tokio::task::block_in_place` (the bounded keychain probe) and `RuntimeFlavor::MultiThread`.
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "rt-multi-thread", "fs", "io-util", "net"] }
+async-trait = "0.1"
+# iroh peer-to-peer transport. Pinned to the 1.x line core pins; iroh-blobs 0.103 pairs with iroh ^1.0. Default features
+# keep the pure-Rust `tls-ring` crypto backend (no cmake/aws-lc-rs).
+iroh = "=1.2.0"
+iroh-blobs = "=0.103.0"
+iroh-tickets = "=1.0.0"
+n0-future = "0.3"
+# Process-lifetime advisory lock on the device-key file (a copied key fails loudly at node bind).
+fd-lock = "4"
+# postcard wire encoding for the announce/ack control protocol.
+postcard = { version = "1", features = ["use-std"] }
+tracing = "0.1"
+base64 = "0.23"
+hostname = "0.4"
+reflink-copy = "0.1"
+blake3 = "1.8"
+# no-serde-warnings: ts-rs cannot parse type-irrelevant serde attrs and warns on every build; the generated-output
+# diff in athenaeum-core's tests/ts_contract.rs is the real guard.
+ts-rs = { version = "12", features = ["chrono-impl", "no-serde-warnings"], optional = true }
+
+# OS keychain for the hub device-token (task B4; feature `keychain`, which athenaeum-core turns on). keyring 4 is a
+# thin shim: the platform stores moved into their own crates (`apple-native-keyring-store` /
+# `windows-native-keyring-store`) over a shared `keyring-core`, and the `v1`
+# feature is the compatibility surface that keeps v3's `Entry::new(service,
+# user)` API and picks exactly those two native stores.
+#
+# TARGET-SCOPED ON PURPOSE: `v1` also enables `zbus-secret-service-keyring-store`
+# on unix-non-mac, so an unconditional dependency would drag D-Bus/Secret Service
+# into the Linux (web/Docker) and headless builds. Scoping the dependency to
+# mac/windows keeps those builds free of any store crate at all — they use the
+# file-0600 fallback in `account::token_store` (see that module), which is the
+# only path that module compiles off-mac/windows or without `keychain`.
+#
+# Item addressing is unchanged from keyring 3, so tokens written by earlier
+# releases stay readable: macOS = generic password in the User (login) keychain
+# keyed on service+account; Windows = generic credential with target name
+# `{user}.{service}`, UTF-16 blob, CRED_PERSIST_ENTERPRISE. The token is NEVER
+# written to logs or DB.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+keyring = { version = "4", default-features = false, features = ["v1"], optional = true }
+
+[features]
+# ts-rs derives on the types the app generates TypeScript for; never in default.
+ts = ["dep:ts-rs"]
+# The in-process `LoopbackTransport`, the legacy `IrohTransport` and the test accessors, for dependants' tests; never in default.
+# It also opens fs blob stores with no GC unless a test arms `test_gc`, so it must never be enabled from a normal
+# dependency of a shipped binary (the Perseus tree guard refuses it in any shipped graph).
+test-support = []
+# Collab transport: the live fetch engine and connection pool, the serve check, the exchange meter, the collab-blobs
+# ALPN and the node's collab store, oracle and limits. Off by default; Athenaeum turns it on, Perseus does not.
+collab = []
+# The OS keychain path of the hub device token (macOS/Windows only; there is no keychain backend elsewhere).
+# Without it `TokenStore` keeps its 0600 file, as Perseus does.
+keychain = ["dep:keyring"]
+
+[dev-dependencies]
+tempfile = "3"
+# The package tests write FITS fixtures through the kernel's writer and build catalog `Frame`s.
+starloom = { path = "../../starloom", default-features = false }
+athenaeum-fits = { path = "../athenaeum-fits" }
+# Mock HTTP server for the hub-client tests.
+wiremock = "0.6"
+tokio = { version = "1", features = ["net", "test-util"] }
+# The log-target tests capture events with a layer.
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }

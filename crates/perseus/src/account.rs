@@ -6,7 +6,7 @@
 //! single peer from a raw **pairing ticket**. This module owns:
 //!
 //! - [`login`] — the interactive CLI OTP flow (email → code) using the shared
-//!   [`athenaeum_core::account`] hub client. The device token is written to a
+//!   [`athenaeum_net::account`] hub client. The device token is written to a
 //!   0600 file in `data_dir` (never the TOML), and this device registers itself
 //!   with the [`DeviceCapability::Perseus`] capability. There is no per-account
 //!   "primary" to pair to — that one-primary model is gone.
@@ -29,12 +29,12 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
-use athenaeum_core::account::{
+use athenaeum_net::account::{
     default_device_name, DeviceCapability, DeviceKey, EndpointAddrReport, HubClient, TokenStore,
 };
-use athenaeum_core::sharing::types::NodeId;
-use athenaeum_core::sync::pairing;
-use athenaeum_core::sync::{node_id_from_hex, node_id_hex};
+use athenaeum_net::sharing::types::NodeId;
+use athenaeum_net::pairing;
+use athenaeum_net::sharing::types::{node_id_from_hex, node_id_hex};
 use iroh::RelayMode;
 use serde::{Deserialize, Serialize};
 
@@ -114,7 +114,7 @@ impl PairingCache {
 
 /// One resolved send target: the peer to send to plus how to attach its dial
 /// hint. In the Sync 2C mesh model Perseus fans each built package out to every
-/// configured target, one [`SyncEngine`](athenaeum_core::sync::SyncEngine) per
+/// configured target, one [`SyncEngine`](athenaeum_transfer::SyncEngine) per
 /// target ([`ResolvedTargets`]).
 #[derive(Debug, Clone)]
 pub struct ResolvedTarget {
@@ -565,7 +565,7 @@ pub async fn resolve_relay_config(config: &Config) -> Result<(RelayMode, Vec<Str
     Ok((mode, relays.urls))
 }
 
-/// I3 gate parity with the app ([`athenaeum_core::api::sync`]'s
+/// I3 gate parity with the app (the app's `api::sync`
 /// `allow_default_relays`): whether the dev-only default-relay fallback
 /// ([`pairing::relay_mode_for`]'s `allow_default`) is permitted, given whether
 /// this device is signed in (has hub credentials) and whether the dev flag
@@ -788,7 +788,7 @@ async fn resolve_all_target_peers(
 /// pairing cache's display-only [`PairingCache::device_names`]. A device whose
 /// pubkey can't be decoded is skipped (the UI just falls back to short hex for
 /// it) — never fatal to the caller.
-fn device_names_from(devices: &[athenaeum_core::account::AccountDevice]) -> HashMap<String, String> {
+fn device_names_from(devices: &[athenaeum_net::account::AccountDevice]) -> HashMap<String, String> {
     let mut map = HashMap::new();
     for d in devices {
         if let Ok(id) = pairing::node_id_from_pubkey_b64(&d.pubkey) {
@@ -860,7 +860,7 @@ pub enum HubRenameOutcome {
 /// [`HubRenameOutcome::Unreachable`] and is `warn!`-logged but never fatal — the
 /// local config edit is authoritative and re-syncs on the next registration.
 pub async fn rename_hub_device(config: &Config) -> HubRenameOutcome {
-    use athenaeum_core::account::AccountClientError;
+    use athenaeum_net::account::AccountClientError;
 
     let Some(account) = &config.account else {
         return HubRenameOutcome::Skipped;
@@ -1611,8 +1611,8 @@ mod tests {
     /// — the offline dev/test path is unchanged by the targets migration.
     #[tokio::test]
     async fn resolve_targets_dev_ticket_without_account() {
-        use athenaeum_core::sharing::iroh::{random_secret, BlobStore, IrohTransport};
-        use athenaeum_core::sharing::SharingTransport;
+        use athenaeum_net::sharing::iroh::{random_secret, BlobStore, IrohTransport};
+        use athenaeum_net::sharing::SharingTransport;
 
         let tmp = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(tmp.path()).unwrap();

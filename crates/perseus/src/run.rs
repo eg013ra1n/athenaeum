@@ -4,9 +4,9 @@
 //!
 //! [`Agent`] is transport-injectable. Production ([`Agent::start`]) resolves every
 //! target ([`crate::account::resolve_targets`]) and binds ONE
-//! [`SharedIrohNode`](athenaeum_core::sharing::iroh::node::SharedIrohNode) from
+//! [`SharedIrohNode`](athenaeum_net::sharing::iroh::node::SharedIrohNode) from
 //! this install's device key — a single endpoint + blob store — then gives every
-//! resolved target its own [`Role::Out`](athenaeum_core::sharing::iroh::node::Role)
+//! resolved target its own [`Role::Out`](athenaeum_net::sharing::iroh::node::Role)
 //! handle onto that node + one [`SyncEngine`] per target, all sharing the one
 //! durable store. Binding one endpoint *per target* (the previous shape)
 //! self-collided on the relay: a relay keeps only one connection per node id, so
@@ -25,17 +25,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use athenaeum_core::fits_parser::{parse_fits_with_header, parse_xisf};
-use athenaeum_core::package::{
+use athenaeum_fits::fits_parser::{parse_fits_with_header, parse_xisf};
+use athenaeum_net::package::{
     self, read_manifest, write_package, ManifestRecord, PayloadKind, MANIFEST_VERSION,
 };
-use athenaeum_core::sharing::iroh::node::{Role, SharedIrohNode};
-use athenaeum_core::sharing::types::{AnnounceFileEntry, NodeId, PackageLayout};
-use athenaeum_core::sharing::SharingTransport;
-use athenaeum_core::sync::engine::AddrRefresher;
-use athenaeum_core::sync::store::{StandaloneSyncStore, SyncStore};
-use athenaeum_core::sync::{
-    evaluate_and_apply, node_id_hex, DeleteOutcome, Direction, HistoryRow, OutboundRow,
+use athenaeum_net::sharing::iroh::node::{Role, SharedIrohNode};
+use athenaeum_net::sharing::types::{AnnounceFileEntry, NodeId, PackageLayout};
+use athenaeum_net::sharing::SharingTransport;
+use athenaeum_transfer::engine::AddrRefresher;
+use athenaeum_transfer::store::{StandaloneSyncStore, SyncStore};
+use athenaeum_net::sharing::types::node_id_hex;
+use athenaeum_transfer::{
+    evaluate_and_apply, DeleteOutcome, Direction, HistoryRow, OutboundRow,
     PackageCleanupSink, RetentionOutcome, SharedPackageCleanup, SyncEngine, SyncEngineHandle,
 };
 use chrono::{DateTime, Utc};
@@ -73,7 +74,7 @@ pub fn peer_node_id_from_ticket(ticket: &str) -> Result<NodeId> {
 /// ([`crate::account::resolve_relay_config`]); a changed set drives an idle
 /// endpoint rebuild. Captures an owned `Config` so it can run in the detached
 /// refresh task; a resolve error yields `None` (keep the current relay map).
-fn build_relay_resolver(config: Config) -> athenaeum_core::sharing::iroh::node::RelayResolver {
+fn build_relay_resolver(config: Config) -> athenaeum_net::sharing::iroh::node::RelayResolver {
     let config = Arc::new(config);
     Arc::new(move || {
         let config = Arc::clone(&config);
@@ -94,7 +95,7 @@ fn build_relay_resolver(config: Config) -> athenaeum_core::sharing::iroh::node::
 
 /// Build the retry-time peer-address refresher (T8): on a timed-out send retry,
 /// re-resolve the target's CURRENT address (a fresh [`crate::account::resolve_targets`]
-/// → [`peer_dial_addr`](athenaeum_core::sync::pairing::peer_dial_addr)) so a
+/// → [`peer_dial_addr`](athenaeum_net::pairing::peer_dial_addr)) so a
 /// relay-map change or a target moving relays doesn't strand retries on a dead
 /// cached path. Dispatches on the peer arg, so one refresher serves every
 /// per-target engine. `None` (target gone / hub unreachable) leaves the existing
@@ -111,7 +112,7 @@ fn build_target_addr_refresher(config: Config) -> AddrRefresher {
             match crate::account::resolve_targets(&config, None).await {
                 Ok(resolved) => {
                     let target = resolved.targets.iter().find(|t| t.peer == peer)?;
-                    match athenaeum_core::sync::pairing::peer_dial_addr(
+                    match athenaeum_net::pairing::peer_dial_addr(
                         peer,
                         target.endpoint_addr.as_ref(),
                         &resolved.relay_urls,
@@ -139,7 +140,7 @@ fn build_target_addr_refresher(config: Config) -> AddrRefresher {
 /// software emits one FITS/XISF per sub-exposure, the watcher stabilizes them
 /// one at a time, and a per-file package keeps enqueue/confirm/retry accounting
 /// trivially one-to-one with a frame. The manifest's `frame_meta` is the full
-/// header-derived [`athenaeum_core::models::Frame`]; `frame_uuid` is minted here
+/// header-derived [`athenaeum_fits::models::Frame`]; `frame_uuid` is minted here
 /// (Perseus is headless — there is no catalog uuid to inherit).
 ///
 /// `capture_dir` is the watched root `file_path` came from: the manifest
@@ -543,7 +544,7 @@ pub fn compute_rel_path(config: &Config, capture_dir: &Path, file_path: &Path) -
 
 /// Join a path's `Normal` components with `/` — forward-slash on every platform,
 /// and any root / prefix / `..` component is dropped, guaranteeing the result is
-/// [`athenaeum_core::package::validate_rel_path`]-clean.
+/// [`athenaeum_net::package::validate_rel_path`]-clean.
 fn to_slash(rel: &Path) -> String {
     rel.components()
         .filter_map(|c| match c {
@@ -596,9 +597,9 @@ fn owning_capture_dir(config: &Config, file_path: &Path) -> PathBuf {
         })
 }
 
-/// Parse a capture file's header into a [`Frame`](athenaeum_core::models::Frame)
+/// Parse a capture file's header into a [`Frame`](athenaeum_fits::models::Frame)
 /// by extension. `file_id` is irrelevant headless, so pass 0.
-fn parse_frame(path: &Path) -> Result<athenaeum_core::models::Frame> {
+fn parse_frame(path: &Path) -> Result<athenaeum_fits::models::Frame> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -606,7 +607,7 @@ fn parse_frame(path: &Path) -> Result<athenaeum_core::models::Frame> {
         .unwrap_or_default();
     // Perseus builds `frame_meta` with no catalog: the default keyword rules. The receiving
     // catalog applies its own rules through Apply (the wire carries values, not rules).
-    let rules = athenaeum_core::header_fallbacks::HeaderFallbackConfig::default();
+    let rules = athenaeum_fits::header_fallbacks::HeaderFallbackConfig::default();
     match ext.as_str() {
         "xisf" => parse_xisf(path, 0, &rules).with_context(|| format!("parse XISF {}", path.display())),
         _ => parse_fits_with_header(path, 0, &rules)
@@ -759,7 +760,7 @@ impl Agent {
         // change. Only when signed in (a dev-ticket run has no hub); never blocks
         // the bind — spawned and detached, self-terminating on node drop.
         if let Some((hub_url, token)) = crate::account::hub_credentials(&config) {
-            athenaeum_core::sync::pairing::spawn_endpoint_address_reporter(
+            athenaeum_net::pairing::spawn_endpoint_address_reporter(
                 Arc::clone(&node),
                 hub_url,
                 token,
@@ -791,7 +792,7 @@ impl Agent {
                 // real home relay + direct addrs — same account, so direct is
                 // allowed) via `peer_dial_addr`, falling back to the shared relay
                 // set when the target never reported (T7 / finding H1).
-                let peer_addr = athenaeum_core::sync::pairing::peer_dial_addr(
+                let peer_addr = athenaeum_net::pairing::peer_dial_addr(
                     target.peer,
                     target.endpoint_addr.as_ref(),
                     &resolved.relay_urls,
@@ -903,7 +904,7 @@ impl Agent {
             None
         };
         // One engine per target, all over the single shared store. The engine's
-        // crash-resume is peer-scoped (core `sync::engine`), so N engines on one
+        // crash-resume is peer-scoped (`athenaeum_transfer::engine`), so N engines on one
         // store re-drive only their own outbound rows.
         let engines: Vec<TargetEngine> = transports
             .into_iter()
@@ -1945,7 +1946,7 @@ fn spawn_retention_task(
                 // pressure on any one watched directory should trigger the gate.
                 let disk_probe = move || {
                     dirs.iter()
-                        .map(|d| athenaeum_core::sync::retention::disk_usage_pct(d))
+                        .map(|d| athenaeum_transfer::retention::disk_usage_pct(d))
                         .max()
                         .unwrap_or(0)
                 };
@@ -2043,7 +2044,7 @@ pub fn backlog_files(dir: &Path) -> Result<Vec<PathBuf>> {
 pub struct LogGuard(#[allow(dead_code)] tracing_appender::non_blocking::WorkerGuard);
 
 /// Default tracing filter when `ATHENAEUM_LOG` is unset. Perseus's own modules
-/// (and the shared `athenaeum_core::sync` engine) stay at `info`; iroh's
+/// (and the shared `athenaeum_transfer` engine) stay at `info`; iroh's
 /// transport/relay/blob internals and its network-probe dependencies
 /// (`portmapper`, `netwatch`, `noq_udp`, `net_report`) are quieted to `warn`.
 /// Left at `info` they bury the handful of real sync events — a single evening
@@ -2051,7 +2052,7 @@ pub struct LogGuard(#[allow(dead_code)] tracing_appender::non_blocking::WorkerGu
 /// volume). `iroh::net_report` goes further, to `error`: behind a symmetric-NAT
 /// / multi-WAN network it warns "address detected by QAD varies by destination"
 /// every probe round, forever, and the verdict is advisory (mirrors the desktop
-/// baseline in `athenaeum_core::logging::config`). Raise any of them explicitly
+/// baseline in the app's logging config). Raise any of them explicitly
 /// via `ATHENAEUM_LOG`, which overrides this default entirely, e.g.
 /// `ATHENAEUM_LOG=info,iroh=debug,iroh::net_report=debug`.
 const DEFAULT_LOG_FILTER: &str = "info,iroh=warn,iroh_relay=warn,iroh_blobs=warn,net_report=error,iroh::net_report=error,portmapper=warn,netwatch=warn,noq_udp=warn";
@@ -2063,7 +2064,7 @@ const DEFAULT_LOG_FILTER: &str = "info,iroh=warn,iroh_relay=warn,iroh_blobs=warn
 /// the default ([`DEFAULT_LOG_FILTER`]) keeps our modules at `info` while
 /// quieting iroh's verbose transport/probe internals to `warn`.
 ///
-/// Built directly on `tracing-appender` rather than `athenaeum_core::logging`:
+/// Built directly on `tracing-appender` rather than the app's logging module:
 /// that module hardcodes a `Process` enum (Desktop/Web only, no Perseus prefix)
 /// and resolves its directory from `ATHENAEUM_*` env vars, neither of which fits
 /// the config-driven `<data_dir>/logs` + `perseus.` prefix Perseus needs.
@@ -2103,6 +2104,30 @@ pub fn init_logging(log_dir: &Path) -> Result<LogGuard> {
         .context("install tracing subscriber")?;
 
     Ok(LogGuard(guard))
+}
+
+#[cfg(test)]
+mod log_filter_tests {
+    use tracing_subscriber::EnvFilter;
+
+    /// `ATHENAEUM_LOG` is parsed by `EnvFilter::try_from_env` in [`init_logging`], i.e. by `EnvFilter::try_new` on
+    /// the variable's value. A field-value regex with a Unicode class (`\d`) only compiles when `regex-syntax` has
+    /// its `unicode` features on; without them the directive is rejected and Perseus would fall back to the default
+    /// filter. Those features used to arrive through athenaeum-core, so `crates/perseus/Cargo.toml` names them.
+    ///
+    /// Under `cargo test` the dev-dependency `wiremock` (via `regex`) switches the same features on, so this test
+    /// cannot go red on its own; the shipped graph is held by `.gitlab/ci/scripts/check_perseus_tree.sh`, and this
+    /// test pins the behaviour a future change of the logging stack must keep.
+    #[test]
+    fn log_filter_accepts_a_unicode_class_regex() {
+        let filter = EnvFilter::try_new(r"perseus[{peer=\d+}]=debug")
+            .expect("a digit-class field-value regex must parse (regex-syntax unicode features)");
+        let shown = filter.to_string();
+        assert!(
+            shown.contains(r"peer=\d+") && shown.contains("debug"),
+            "the directive must be kept, got {shown:?}"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -2184,7 +2209,7 @@ mod rel_path_tests {
             Path::new("/mnt/backup"),
             Path::new("/mnt/backup/M31/L_0001.fits"),
         );
-        athenaeum_core::package::validate_rel_path(&rel).expect("rel_path must be wire-clean");
+        athenaeum_net::package::validate_rel_path(&rel).expect("rel_path must be wire-clean");
     }
 }
 
@@ -2236,9 +2261,9 @@ mod retention_tests {
     use super::*;
     use crate::test_support::toml_path;
 
-    use athenaeum_core::package::MANIFEST_FILENAME;
-    use athenaeum_core::sharing::types::FrameReceipt;
-    use athenaeum_core::sync::{HistoryQuery, OutboundState, SyncStore};
+    use athenaeum_net::package::MANIFEST_FILENAME;
+    use athenaeum_net::sharing::types::FrameReceipt;
+    use athenaeum_transfer::{HistoryQuery, OutboundState, SyncStore};
 
     use crate::config::RetentionPolicy as CfgPolicy;
 
@@ -2262,7 +2287,7 @@ mod retention_tests {
             package_ref: &str,
             peer: NodeId,
             display_name: Option<&str>,
-            files: &[athenaeum_core::sharing::types::AnnounceFileEntry],
+            files: &[athenaeum_net::sharing::types::AnnounceFileEntry],
             layout: PackageLayout,
         ) -> Result<i64> {
             self.0
@@ -2271,21 +2296,21 @@ mod retention_tests {
         fn replace_outbound_files(
             &self,
             outbound_id: i64,
-            files: &[athenaeum_core::sync::OutboundFileRow],
+            files: &[athenaeum_transfer::OutboundFileRow],
         ) -> Result<()> {
             self.0.replace_outbound_files(outbound_id, files)
         }
         fn list_outbound_files(
             &self,
             outbound_id: i64,
-        ) -> Result<Vec<athenaeum_core::sync::OutboundFileRow>> {
+        ) -> Result<Vec<athenaeum_transfer::OutboundFileRow>> {
             self.0.list_outbound_files(outbound_id)
         }
         fn set_outbound_file_state(
             &self,
             outbound_id: i64,
             rel_path: &str,
-            state: athenaeum_core::sync::OutboundFileState,
+            state: athenaeum_transfer::OutboundFileState,
             bytes_done: u64,
             outcome: Option<&str>,
             error: Option<&str>,
@@ -2295,7 +2320,7 @@ mod retention_tests {
         }
         fn append_sync_event(
             &self,
-            direction: athenaeum_core::sync::Direction,
+            direction: athenaeum_transfer::Direction,
             batch_key: &str,
             kind: &str,
             detail: Option<&str>,
@@ -2998,11 +3023,11 @@ mod multi_target_tests {
     use super::*;
     use crate::test_support::toml_path;
 
-    use athenaeum_core::sharing::loopback::{LoopbackNetwork, LoopbackTransport};
-    use athenaeum_core::sharing::types::{FrameReceipt, ReceiptOutcome, TransportEvent};
-    use athenaeum_core::sharing::SharingTransport;
-    use athenaeum_core::sync::store::SyncStore;
-    use athenaeum_core::sync::{
+    use athenaeum_net::sharing::loopback::{LoopbackNetwork, LoopbackTransport};
+    use athenaeum_net::sharing::types::{FrameReceipt, ReceiptOutcome, TransportEvent};
+    use athenaeum_net::sharing::SharingTransport;
+    use athenaeum_transfer::store::SyncStore;
+    use athenaeum_transfer::{
         OutboundState, PackageCleanupSink, SharedPackageCleanup, SyncEngine,
     };
 
@@ -3039,7 +3064,7 @@ mod multi_target_tests {
         dir: &Path,
         uuid: &str,
         name: &str,
-    ) -> (PathBuf, athenaeum_core::sharing::types::PackageAnnounce) {
+    ) -> (PathBuf, athenaeum_net::sharing::types::PackageAnnounce) {
         let src = dir.join(name);
         std::fs::write(&src, b"payload-bytes-0123456789").unwrap();
         let byte_size = std::fs::metadata(&src).unwrap().len();
@@ -3076,7 +3101,7 @@ mod multi_target_tests {
                 n += 1;
                 let dest = dest_root.join(format!("fetch-{n}"));
                 if endpoint
-                    .fetch(from, &announce, &dest, athenaeum_core::sharing::noop_fetch_sink())
+                    .fetch(from, &announce, &dest, athenaeum_net::sharing::noop_fetch_sink())
                     .await
                     .is_ok()
                 {
@@ -3549,8 +3574,8 @@ mod multi_target_tests {
     /// draining reaches the very next file instead of waiting for a restart.
     #[tokio::test]
     async fn enqueue_file_stamps_the_live_mirror_hierarchy_setting() {
-        use athenaeum_core::fits_writer::keywords::{FrameKind, HeaderBuilder};
-        use athenaeum_core::fits_writer::write_fits_f32;
+        use crate::fixture_cards::light_fixture_cards;
+        use starloom::fits_writer::write_fits_f32;
 
         let tmp = tempfile::tempdir().unwrap();
         let cap = tmp.path().join("cap");
@@ -3558,13 +3583,7 @@ mod multi_target_tests {
         std::fs::create_dir_all(&cap).unwrap();
         std::fs::create_dir_all(&data).unwrap();
         let write_frame = |name: &str| {
-            let cards = HeaderBuilder::new(FrameKind::Light)
-                .object("M42")
-                .exptime(60.0)
-                .filter("Ha")
-                .instrume("TestCam")
-                .build()
-                .expect("build header");
+            let cards = light_fixture_cards("M42", 60.0);
             let path = cap.join(name);
             write_fits_f32(&path, 8, 8, 1, &[0.0f32; 64], &cards).expect("write fixture fits");
             path
@@ -3644,7 +3663,7 @@ mod multi_target_tests {
     /// the single shared node, which this test pins.
     #[tokio::test]
     async fn one_shared_node_serves_every_target() {
-        use athenaeum_core::sharing::iroh::node::{Role, SharedIrohNode};
+        use athenaeum_net::sharing::iroh::node::{Role, SharedIrohNode};
         use iroh::RelayMode;
 
         let tmp = tempfile::tempdir().unwrap();
@@ -3694,18 +3713,12 @@ mod batch_package_tests {
     use super::*;
     use crate::test_support::toml_path;
 
-    use athenaeum_core::fits_writer::keywords::{FrameKind, HeaderBuilder};
-    use athenaeum_core::fits_writer::write_fits_f32;
+    use crate::fixture_cards::light_fixture_cards;
+    use starloom::fits_writer::write_fits_f32;
 
-    /// Write a minimal, parseable single-frame FITS at `path` via core's writer.
+    /// Write a minimal, parseable single-frame FITS at `path` via starloom's writer.
     fn write_fixture_fits(path: &Path, object: &str) {
-        let cards = HeaderBuilder::new(FrameKind::Light)
-            .object(object)
-            .exptime(60.0)
-            .filter("Ha")
-            .instrume("TestCam")
-            .build()
-            .expect("build header");
+        let cards = light_fixture_cards(object, 60.0);
         let data = vec![0.0f32; 8 * 8];
         write_fits_f32(path, 8, 8, 1, &data, &cards).expect("write fixture fits");
     }
@@ -3745,7 +3758,7 @@ mod batch_package_tests {
         let input: Vec<_> = files.iter().map(|f| (cap.clone(), f.clone())).collect();
         let built = build_batch_package(&config, &input, &"aa".repeat(32)).unwrap();
         assert_eq!(built.included, files, "every present file is included, in order");
-        let recs = athenaeum_core::package::read_manifest(&built.pkg_dir).unwrap();
+        let recs = athenaeum_net::package::read_manifest(&built.pkg_dir).unwrap();
         assert_eq!(recs.len(), 3); // one manifest, 3 records
         // The announce manifest and the rebuild linkage mirror the records 1:1.
         assert_eq!(built.files.len(), 3);
@@ -3776,7 +3789,7 @@ mod batch_package_tests {
         // batcher never marks it seen); order is preserved.
         assert_eq!(built.included, vec![files[0].clone(), files[2].clone()]);
         assert_eq!(
-            athenaeum_core::package::read_manifest(&built.pkg_dir).unwrap().len(),
+            athenaeum_net::package::read_manifest(&built.pkg_dir).unwrap().len(),
             2
         );
     }

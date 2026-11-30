@@ -422,7 +422,7 @@ pub(crate) fn write_test_fits(path: &Path, width: usize, height: usize) {
         let y = (i * 11 + 5) % height;
         data[y * width + x] = 30000.0;
     }
-    athenaeum_core::fits_writer::write_fits_f32(path, width, height, 1, &data, &[])
+    starloom::fits_writer::write_fits_f32(path, width, height, 1, &data, &[])
         .expect("write test fits");
 }
 

@@ -19,11 +19,11 @@ credited in the release notes unless you would rather not be.
 
 ## Areas worth extra scrutiny
 
-- `crates/athenaeum-core/src/sharing/` — the iroh peer-to-peer transport and its
+- `crates/athenaeum-net/src/sharing/` — the iroh peer-to-peer transport and its
   wire protocol.
 - `crates/athenaeum-core/src/sync/` — device-to-device transfers, including what
   a peer is allowed to send and where it lands on disk.
-- `crates/athenaeum-core/src/account/` — account tokens and their storage.
+- `crates/athenaeum-net/src/account/` — account tokens and their storage.
 - `crates/athenaeum-web/` — the HTTP surface, when it is exposed beyond
   localhost.
 - Path handling in `file_op/`, `archive/` and `scanner/` — these move and delete

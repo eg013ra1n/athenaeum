@@ -247,11 +247,11 @@ impl Default for RetentionConfig {
 
 impl RetentionConfig {
     /// Map the parsed config policy onto the core evaluator's parameterised
-    /// [`athenaeum_core::sync::RetentionPolicy`], injecting the configured
+    /// [`athenaeum_transfer::RetentionPolicy`], injecting the configured
     /// `keep_days` / `disk_max_pct` tuning values. This is the single seam
     /// between Perseus's flat TOML enum and core's carrying enum.
-    pub fn to_core_policy(&self) -> athenaeum_core::sync::RetentionPolicy {
-        use athenaeum_core::sync::RetentionPolicy as Core;
+    pub fn to_core_policy(&self) -> athenaeum_transfer::RetentionPolicy {
+        use athenaeum_transfer::RetentionPolicy as Core;
         match self.policy {
             RetentionPolicy::KeepEverything => Core::KeepEverything,
             RetentionPolicy::OnConfirm => Core::OnConfirm,
@@ -395,7 +395,7 @@ pub struct Config {
     pub targets: Vec<String>,
     /// Optional friendly name for this node in the account device list. When
     /// absent, sign-in defaults to the machine hostname
-    /// ([`athenaeum_core::account::default_device_name`]).
+    /// ([`athenaeum_net::account::default_device_name`]).
     #[serde(default)]
     pub device_name: Option<String>,
     pub mode: Mode,
@@ -844,7 +844,7 @@ impl Config {
     }
 
     /// The upload cap as the bytes/sec rate
-    /// [`SharedIrohNode::set_upload_limit`](athenaeum_core::sharing::iroh::node::SharedIrohNode::set_upload_limit)
+    /// [`SharedIrohNode::set_upload_limit`](athenaeum_net::sharing::iroh::node::SharedIrohNode::set_upload_limit)
     /// takes, on the decimal MB/s convention (1 MB/s = 1_000_000 bytes/sec).
     /// `0` stays `0` — the node reads that as unlimited. Every caller (startup
     /// apply, live web edit) converts through here, never with its own literal.
@@ -1731,7 +1731,7 @@ interval_secs = 600
 
     #[test]
     fn to_core_policy_carries_tuning_values() {
-        use athenaeum_core::sync::RetentionPolicy as Core;
+        use athenaeum_transfer::RetentionPolicy as Core;
         let mut r = RetentionConfig {
             policy: RetentionPolicy::KeepDays,
             dry_run: true,

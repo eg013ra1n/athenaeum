@@ -77,7 +77,10 @@ const MODULE_TARGETS: [(&str, &[&str]); 5] = [
             "portmapper",
             "netwatch",
             "noq_udp",
+            // The node moved into `athenaeum-net` (its events carry `athenaeum_net::sharing::iroh::…`), so both
+            // spellings ride the switch.
             "athenaeum_core::sharing::iroh",
+            "athenaeum_net::sharing::iroh",
         ],
     ),
 ];
@@ -279,6 +282,53 @@ mod tests {
                 targets.contains(t),
                 "{t} is quieted by the baseline but not raisable via the transport module"
             );
+        }
+    }
+
+    #[test]
+    fn moved_targets_have_both_spellings() {
+        // Code that moved into `athenaeum-net` logs under `athenaeum_net::<module path>` and code that moved into
+        // `athenaeum-transfer` under `athenaeum_transfer::<module>` (flat, no `sync::`): every category entry naming
+        // the old `athenaeum_core::…` spelling needs its new partner beside it, or the Settings switch stops
+        // covering the moved code.
+        const MOVED: [(&str, &str); 14] = [
+            ("athenaeum_core::sharing", "athenaeum_net::sharing"),
+            ("athenaeum_core::package", "athenaeum_net::package"),
+            ("athenaeum_core::account", "athenaeum_net::account"),
+            ("athenaeum_core::sync::pairing", "athenaeum_net::pairing"),
+            ("athenaeum_core::sync::engine", "athenaeum_transfer::engine"),
+            ("athenaeum_core::sync::store", "athenaeum_transfer::store"),
+            ("athenaeum_core::sync::models", "athenaeum_transfer::models"),
+            ("athenaeum_core::sync::retention", "athenaeum_transfer::retention"),
+            ("athenaeum_core::sync::cleanup_coord", "athenaeum_transfer::cleanup_coord"),
+            ("athenaeum_core::sync::diagnostics", "athenaeum_transfer::diagnostics"),
+            ("athenaeum_core::sync::display_state", "athenaeum_transfer::display_state"),
+            ("athenaeum_core::sync::progress_events", "athenaeum_transfer::progress_events"),
+            ("athenaeum_core::sync::content_hash", "athenaeum_transfer::content_hash"),
+            ("athenaeum_core::events", "athenaeum_transfer::events"),
+        ];
+        for (module, targets) in MODULE_TARGETS.iter() {
+            for t in targets.iter() {
+                for (old, new) in MOVED {
+                    if let Some(rest) = t.strip_prefix(old) {
+                        let partner = format!("{new}{rest}");
+                        assert!(
+                            targets.contains(&partner.as_str()),
+                            "{t} in module {module} has no {partner} beside it"
+                        );
+                    } else if old.strip_prefix(t).is_some_and(|rest| rest.starts_with("::")) {
+                        // The entry is an ancestor of a moved path (a future `athenaeum_core::sync`): it covers
+                        // the moved module's old events, so the new spelling (or an ancestor of it) must be there.
+                        let covered = targets.iter().any(|n| {
+                            new == *n || new.strip_prefix(n).is_some_and(|rest| rest.starts_with("::"))
+                        });
+                        assert!(
+                            covered,
+                            "{t} in module {module} covers moved {old} but no {new} (or ancestor) is beside it"
+                        );
+                    }
+                }
+            }
         }
     }
 

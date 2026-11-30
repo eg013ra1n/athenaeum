@@ -53,7 +53,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use athenaeum_core::sync::{OutboundRow, OutboundState, SyncStore};
+use athenaeum_transfer::{OutboundRow, OutboundState, SyncStore};
 
 use crate::batch_store::BatchStore;
 use crate::batcher::BatcherHandle;
@@ -781,7 +781,7 @@ mod tests {
     use super::*;
     use crate::test_support::toml_path;
 
-    use athenaeum_core::sync::store::StandaloneSyncStore;
+    use athenaeum_transfer::store::StandaloneSyncStore;
 
     /// A config over one capture root, with the data dir **outside** it (the
     /// normal deployment) unless `data_inside` asks for the misconfiguration the
@@ -1047,7 +1047,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_audit_row_is_written_before_the_unlink() {
-        use athenaeum_core::sync::{HistoryQuery, SyncStore};
+        use athenaeum_transfer::{HistoryQuery, SyncStore};
         use std::os::unix::fs::PermissionsExt;
 
         let (_tmp, config, cap) = test_config(false);

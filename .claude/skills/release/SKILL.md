@@ -54,12 +54,12 @@ that can be released and to read its verdicts.
    Discord posts are short (owner, 2026-11-29): `release_teaser.sh` sends the
    tagline and the `### ` headings under What's New, with the links, so write
    those headings as the release's highlights.
-2. **Bump.** `scripts/release/bump.sh X.Y.Z[-beta.N]` — rewrites the seven version
+2. **Bump.** `scripts/release/bump.sh X.Y.Z[-beta.N]` — rewrites the ten version
    files, refreshes `Cargo.lock`, asserts they agree.
-3. **The release commit contains ONLY** `RELEASE_NOTES.md`, the seven version files
+3. **The release commit contains ONLY** `RELEASE_NOTES.md`, the ten version files
    and `Cargo.lock`. A code fix goes in its own commit BEFORE this one and gets
    its own green `test/*` pipeline first. `git status --short` must list exactly those
-   nine paths. Commit: `chore(release): vX.Y.Z — <tagline without the product name>`.
+   twelve paths. Commit: `chore(release): vX.Y.Z — <tagline without the product name>`.
 4. **Test the commit, push main, tag.**
    `git push origin <sha>:refs/heads/test/vX.Y.Z` → wait for that pipeline
    (API `…/pipelines?ref=test/vX.Y.Z`; both jobs green; warm about 10 min

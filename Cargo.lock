@@ -386,6 +386,9 @@ dependencies = [
  "anyhow",
  "async-trait",
  "athenaeum-core",
+ "athenaeum-fits",
+ "athenaeum-net",
+ "athenaeum-transfer",
  "axum",
  "base64 0.23.0",
  "blake3",
@@ -393,22 +396,16 @@ dependencies = [
  "chrono",
  "crc32fast",
  "ed25519-dalek",
- "fd-lock",
- "hostname",
  "image",
  "imageproc",
  "iroh",
  "iroh-blobs",
- "iroh-tickets",
- "keyring",
  "libc",
  "n0-future",
  "notify",
- "postcard",
  "quick-xml",
  "r2d2",
  "rayon",
- "reflink-copy",
  "reqwest",
  "rmcp",
  "rusqlite",
@@ -437,6 +434,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "athenaeum-fits"
+version = "0.7.2"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "starloom",
+ "tempfile",
+ "tracing",
+ "ts-rs",
+]
+
+[[package]]
 name = "athenaeum-mcp"
 version = "0.7.2"
 dependencies = [
@@ -448,6 +460,40 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "athenaeum-net"
+version = "0.7.2"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "athenaeum-fits",
+ "base64 0.23.0",
+ "blake3",
+ "chrono",
+ "fd-lock",
+ "hostname",
+ "iroh",
+ "iroh-blobs",
+ "iroh-tickets",
+ "keyring",
+ "n0-future",
+ "postcard",
+ "reflink-copy",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "starloom",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ts-rs",
+ "uuid",
+ "walkdir",
+ "wiremock",
+ "xxhash-rust",
 ]
 
 [[package]]
@@ -472,6 +518,28 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "athenaeum-transfer"
+version = "0.7.2"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "athenaeum-net",
+ "chrono",
+ "iroh",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ts-rs",
+ "uuid",
+ "xxhash-rust",
 ]
 
 [[package]]
@@ -5144,22 +5212,27 @@ name = "perseus"
 version = "0.7.2"
 dependencies = [
  "anyhow",
- "athenaeum-core",
+ "athenaeum-fits",
+ "athenaeum-net",
+ "athenaeum-transfer",
  "auto-launch",
  "axum",
  "chrono",
  "chrono-tz",
  "clap",
  "dirs",
+ "flate2",
  "iroh",
  "iroh-tickets",
  "libc",
  "notify",
  "open",
+ "regex-syntax",
  "rusqlite",
  "rustafits",
  "serde",
  "serde_json",
+ "starloom",
  "tao",
  "tempfile",
  "tokio",

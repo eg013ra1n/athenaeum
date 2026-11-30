@@ -135,7 +135,7 @@ pub mod defaults {
     /// PROVISIONAL — collab v3 wave 3 plan P21; re-set from the relay
     /// measurement. Simultaneous collab upload streams this device serves
     /// (L11), clamped to [`COLLAB_UPLOAD_STREAMS_RANGE`](super::COLLAB_UPLOAD_STREAMS_RANGE).
-    pub const COLLAB_MAX_UPLOAD_STREAMS: &str = "8";
+    pub use crate::sharing::iroh::collab_serve::COLLAB_MAX_UPLOAD_STREAMS;
     /// PROVISIONAL — collab v3 wave 3 plan P21; re-set from the relay
     /// measurement. Simultaneous collab receive streams per fetch (L11),
     /// clamped to [`COLLAB_RECEIVE_STREAMS_RANGE`](super::COLLAB_RECEIVE_STREAMS_RANGE).
@@ -502,7 +502,7 @@ pub const BLINK_MEMORY_CACHE_MAX_MB_MIN: usize = 64;
 pub const BLINK_MEMORY_CACHE_MAX_MB_MAX: usize = 16384;
 
 /// Bounds of `collab.max_upload_streams` (L11).
-pub const COLLAB_UPLOAD_STREAMS_RANGE: std::ops::RangeInclusive<usize> = 1..=64;
+pub use crate::sharing::iroh::collab_serve::COLLAB_UPLOAD_STREAMS_RANGE;
 /// Bounds of `collab.max_receive_streams` (L11).
 pub const COLLAB_RECEIVE_STREAMS_RANGE: std::ops::RangeInclusive<usize> = 1..=32;
 

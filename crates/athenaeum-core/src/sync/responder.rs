@@ -23,24 +23,10 @@ use std::sync::Arc;
 use crate::db::SamplingHashMatch;
 use crate::duplicates::backfill::disk_matches_row;
 use crate::package::xxh3_full_file;
+pub use crate::sharing::dedup_responder::DedupResponder;
 use crate::sharing::iroh::proto::{FullHashEntry, OfferEntry};
 use crate::sync::dedup::{confirm_candidates, partition_offer};
 use crate::sync::store::CatalogSyncStore;
-
-/// The receive-side dedup decision surface the transport drives during the
-/// offer/want/full-hashes handshake.
-pub trait DedupResponder: Send + Sync {
-    /// Split an incoming offer into `(want, candidates)` rel_paths: `want` =
-    /// offered frames whose sampling hash is absent locally (definitely new),
-    /// `candidates` = sampling hash present (possible duplicate, needs a
-    /// full-hash confirm). Input order is preserved within each bucket.
-    fn want_for_offer(&self, entries: &[OfferEntry]) -> (Vec<String>, Vec<String>);
-
-    /// Given the provider's full-file digests for the candidates, return the
-    /// rel_paths that are STILL wanted — the sampling-hash collisions whose full
-    /// hash does NOT match any local file. A true full-hash match is dropped.
-    fn confirm_full_hashes(&self, entries: &[FullHashEntry]) -> Vec<String>;
-}
 
 /// [`DedupResponder`] backed by the app catalog: sampling-hash membership comes
 /// from `files.content_hash`, full-hash confirmation re-hashes the matching

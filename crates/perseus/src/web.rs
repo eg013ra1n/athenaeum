@@ -85,20 +85,21 @@ use axum::{
 };
 use tokio::sync::{watch, Notify, RwLock};
 
-use athenaeum_core::package::read_manifest;
+use athenaeum_net::package::read_manifest;
 #[cfg(test)]
-use athenaeum_core::package::MANIFEST_FILENAME;
-use athenaeum_core::sharing::iroh::node::SharedIrohNode;
-use athenaeum_core::sync::store::StandaloneSyncStore;
-use athenaeum_core::sync::{
-    node_id_hex, OutboundFileRow, OutboundRow, OutboundState, SharedPackageCleanup,
+use athenaeum_net::package::MANIFEST_FILENAME;
+use athenaeum_net::sharing::iroh::node::SharedIrohNode;
+use athenaeum_transfer::store::StandaloneSyncStore;
+use athenaeum_net::sharing::types::node_id_hex;
+use athenaeum_transfer::{
+    OutboundFileRow, OutboundRow, OutboundState, SharedPackageCleanup,
     SyncEngineHandle, SyncStore, CANCELLED_BY_RECEIVER_DETAIL,
 };
 // `Direction` + `HistoryRow` are referenced only by the test harness now that the
 // `/api/history` read endpoint has been retired (the store still records history;
 // no live web route reads it back).
 #[cfg(test)]
-use athenaeum_core::sync::{Direction, HistoryRow};
+use athenaeum_transfer::{Direction, HistoryRow};
 
 use crate::batch_store::BatchStore;
 use crate::batcher::{BatcherHandle, Delivery};
@@ -367,7 +368,7 @@ impl WebState {
     /// or (defensively) for a row whose peer is no longer a configured target.
     pub async fn engine_for_peer(
         &self,
-        peer: &athenaeum_core::sharing::types::NodeId,
+        peer: &athenaeum_net::sharing::types::NodeId,
     ) -> Option<Arc<SyncEngineHandle>> {
         let hex = node_id_hex(peer);
         self.engines
@@ -3838,11 +3839,12 @@ mod tests {
     use crate::test_support::toml_path;
 
     use crate::supervisor::AgentState;
-    use athenaeum_core::package::{ManifestRecord, PayloadKind, MANIFEST_VERSION};
-    use athenaeum_core::sharing::loopback::LoopbackNetwork;
-    use athenaeum_core::sharing::types::PackageLayout;
-    use athenaeum_core::sharing::SharingTransport;
-    use athenaeum_core::sync::{node_id_hex, SyncEngine}; // Direction/HistoryRow come via `super::*`
+    use athenaeum_net::package::{ManifestRecord, PayloadKind, MANIFEST_VERSION};
+    use athenaeum_net::sharing::loopback::LoopbackNetwork;
+    use athenaeum_net::sharing::types::PackageLayout;
+    use athenaeum_net::sharing::SharingTransport;
+    use athenaeum_net::sharing::types::node_id_hex;
+    use athenaeum_transfer::SyncEngine; // Direction/HistoryRow come via `super::*`
     use axum::body::Body;
     use axum::http::Request as HttpRequest;
     use tower::ServiceExt; // for `oneshot`
@@ -4907,7 +4909,7 @@ mod tests {
     /// untouched, and the batch is left un-stamped.
     #[tokio::test]
     async fn delete_files_refuses_while_a_target_is_open() {
-        use athenaeum_core::sharing::types::AnnounceFileEntry;
+        use athenaeum_net::sharing::types::AnnounceFileEntry;
         let (state, tmp) = test_state().await;
         const P1: [u8; 32] = [1u8; 32];
         const P2: [u8; 32] = [2u8; 32];
@@ -4969,7 +4971,7 @@ mod tests {
     /// re-delete (`files already deleted`).
     #[tokio::test]
     async fn delete_files_removes_sources_and_stamps_batch() {
-        use athenaeum_core::sharing::types::AnnounceFileEntry;
+        use athenaeum_net::sharing::types::AnnounceFileEntry;
         let (state, tmp) = test_state().await;
         const P1: [u8; 32] = [1u8; 32];
         const P2: [u8; 32] = [2u8; 32];
@@ -5042,7 +5044,7 @@ mod tests {
     /// delete-files is allowed and the 200 body surfaces the delivery verdict.
     #[tokio::test]
     async fn delete_files_confirmed_plus_declined_is_allowed_and_reports_delivery() {
-        use athenaeum_core::sharing::types::AnnounceFileEntry;
+        use athenaeum_net::sharing::types::AnnounceFileEntry;
         let (state, tmp) = test_state().await;
         {
             let mut g = state.device_names.write().await;
@@ -5102,8 +5104,8 @@ mod tests {
     /// confirmed against a future per-file verdict refactor.
     #[tokio::test]
     async fn delete_files_all_duplicate_confirmed_batch_is_deletable() {
-        use athenaeum_core::sharing::types::AnnounceFileEntry;
-        use athenaeum_core::sync::OutboundFileState;
+        use athenaeum_net::sharing::types::AnnounceFileEntry;
+        use athenaeum_transfer::OutboundFileState;
         let (state, tmp) = test_state().await;
         const P1: [u8; 32] = [1u8; 32];
         let pref = "/data/packages/dup-batch";
@@ -5151,7 +5153,7 @@ mod tests {
     /// deleted" marker (the file is untouched on disk, now owned by the new batch).
     #[tokio::test]
     async fn delete_files_divert_relinked_batch_is_a_noop_not_a_false_stamp() {
-        use athenaeum_core::sharing::types::AnnounceFileEntry;
+        use athenaeum_net::sharing::types::AnnounceFileEntry;
         let (state, tmp) = test_state().await;
         const P1: [u8; 32] = [1u8; 32];
         let pref = "/data/packages/old-batch";
@@ -5208,7 +5210,7 @@ mod tests {
     /// linkage and the source file on disk are KEPT (dedup identity + audit).
     #[tokio::test]
     async fn history_delete_removes_group_keeps_seen() {
-        use athenaeum_core::sharing::types::AnnounceFileEntry;
+        use athenaeum_net::sharing::types::AnnounceFileEntry;
         let (state, tmp) = test_state().await;
         const P1: [u8; 32] = [1u8; 32];
         let pref = "/data/packages/hist-batch";
@@ -5272,7 +5274,7 @@ mod tests {
     /// back in `rejected` with a reason and nothing is deleted.
     #[tokio::test]
     async fn history_delete_refuses_active_group() {
-        use athenaeum_core::sharing::types::AnnounceFileEntry;
+        use athenaeum_net::sharing::types::AnnounceFileEntry;
         let (state, _tmp) = test_state().await;
         const P1: [u8; 32] = [1u8; 32];
         let pref = "/data/packages/active-batch";
@@ -5687,7 +5689,7 @@ mod tests {
             "payload_kind": "RawFrame",
             "rel_path": "frame-0001.fits",
             "byte_size": payload_bytes.len(),
-            "xxh3": athenaeum_core::package::xxh3_full_file(&payload).unwrap(),
+            "xxh3": athenaeum_net::package::xxh3_full_file(&payload).unwrap(),
             "frame_meta": {},
             "analysis": null,
             "app_version": "test"
@@ -5745,7 +5747,7 @@ mod tests {
         state.store.set_state(id, OutboundState::Cancelled).unwrap();
         state
             .store
-            .set_last_error(id, Some(athenaeum_core::sync::CANCELLED_BY_RECEIVER_DETAIL))
+            .set_last_error(id, Some(athenaeum_transfer::CANCELLED_BY_RECEIVER_DETAIL))
             .unwrap();
 
         let store = Arc::clone(&state.store);
@@ -5907,7 +5909,7 @@ mod tests {
         state.store.set_state(id, OutboundState::Cancelled).unwrap();
         state
             .store
-            .set_last_error(id, Some(athenaeum_core::sync::CANCELLED_BY_RECEIVER_DETAIL))
+            .set_last_error(id, Some(athenaeum_transfer::CANCELLED_BY_RECEIVER_DETAIL))
             .unwrap();
 
         let store = Arc::clone(&state.store);
@@ -6008,7 +6010,7 @@ mod tests {
             wire_package_id: None,
             display_name: None,
             generation: 1,
-            layout: athenaeum_core::sharing::types::PackageLayout::Batch,
+            layout: athenaeum_net::sharing::types::PackageLayout::Batch,
         }
     }
 
@@ -7046,7 +7048,7 @@ mod tests {
             wire_package_id: None,
             display_name: None,
             generation: 1,
-            layout: athenaeum_core::sharing::types::PackageLayout::Batch,
+            layout: athenaeum_net::sharing::types::PackageLayout::Batch,
         }
     }
 
@@ -7056,7 +7058,7 @@ mod tests {
     /// both rows are still non-terminal.
     #[tokio::test]
     async fn transfers_groups_one_batch_across_two_targets() {
-        use athenaeum_core::sharing::types::AnnounceFileEntry;
+        use athenaeum_net::sharing::types::AnnounceFileEntry;
         let (state, _tmp) = test_state().await;
         const P1: [u8; 32] = [1u8; 32];
         const P2: [u8; 32] = [2u8; 32];
@@ -7118,7 +7120,7 @@ mod tests {
             2,
             [1u8; 32],
             OutboundState::Cancelled,
-            Some(athenaeum_core::sync::CANCELLED_BY_RECEIVER_DETAIL),
+            Some(athenaeum_transfer::CANCELLED_BY_RECEIVER_DETAIL),
         );
         let parts = vec![("pkg-a".to_string(), vec![&confirmed, &declined])];
         let v = obligation_verdict(&parts, &names);
@@ -7775,18 +7777,12 @@ mod tests {
     /// Write a minimal, parseable single-frame FITS. The send path builds a REAL
     /// package (parse → stat → hash → copy), so its fixtures must actually parse.
     fn write_fixture_fits(path: &Path, object: &str) {
-        use athenaeum_core::fits_writer::keywords::{FrameKind, HeaderBuilder};
-        let cards = HeaderBuilder::new(FrameKind::Light)
-            .object(object)
-            .exptime(60.0)
-            .filter("Ha")
-            .instrume("TestCam")
-            .build()
-            .expect("build header");
+        use crate::fixture_cards::light_fixture_cards;
+        let cards = light_fixture_cards(object, 60.0);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).unwrap();
         }
-        athenaeum_core::fits_writer::write_fits_f32(path, 8, 8, 1, &vec![0.0f32; 64], &cards)
+        starloom::fits_writer::write_fits_f32(path, 8, 8, 1, &vec![0.0f32; 64], &cards)
             .expect("write fixture fits");
     }
 
@@ -8290,9 +8286,9 @@ mod tests {
     fn history_rows_with_outcome(
         store: &StandaloneSyncStore,
         outcome: &str,
-    ) -> Vec<athenaeum_core::sync::HistoryRow> {
+    ) -> Vec<athenaeum_transfer::HistoryRow> {
         store
-            .search_history(athenaeum_core::sync::HistoryQuery {
+            .search_history(athenaeum_transfer::HistoryQuery {
                 filename: None,
                 object: None,
                 direction: None,
@@ -8980,7 +8976,7 @@ mod tests {
     const PEER_B: [u8; 32] = [7u8; 32];
 
     async fn send_to_harness(rels: &[&str]) -> SendToHarness {
-        use athenaeum_core::package::write_package;
+        use athenaeum_net::package::write_package;
 
         let (state, tmp, cap) = library_test_state().await;
         let sources: Vec<PathBuf> = rels
@@ -9008,7 +9004,7 @@ mod tests {
                         payload_kind: PayloadKind::RawFrame,
                         rel_path: (*rel).to_string(),
                         byte_size: std::fs::metadata(src).unwrap().len(),
-                        xxh3: athenaeum_core::package::xxh3_full_file(src).unwrap(),
+                        xxh3: athenaeum_net::package::xxh3_full_file(src).unwrap(),
                         frame_meta: serde_json::json!({}),
                         analysis: None,
                         app_version: "test".to_string(),

@@ -43,7 +43,7 @@ variables:
   GIT_CLEAN_FLAGS: -ffdx -e target/ -e .cargo/ -e .npm/
 
 # --- Gate (tags only) ---
-# One refusal before a single build minute is spent: the seven version files
+# One refusal before a single build minute is spent: the ten version files
 # must equal the tag (bump.sh's job to make them so). The other half of the
 # gate is the tests: test:linux and test:windows run in the `build` stage of
 # the tag pipeline on our own runners, and deploy needs both, with
@@ -162,12 +162,16 @@ build:linux:
     expire_in: 30 days
 
 # --- Headless core guard ---
-# Perseus (the headless sync agent) depends on athenaeum-core with
-# `default-features = false`, omitting the rustafits/solvemyastro submodules.
-# This job guards that the core library keeps compiling without them, and it
-# deliberately installs NO native build tools.
+# Two guards in one job. First, athenaeum-core keeps compiling without the
+# rustafits/solvemyastro submodules (`--no-default-features`). Second,
+# check_perseus_tree.sh holds Perseus (the headless sync agent) to the
+# athenaeum-fits/-net/-transfer graph: no athenaeum-core and none of the heavy
+# crates behind it, no shipped `test-support` feature in any shipped graph, and
+# the two features Perseus used to get through core (regex-syntax's unicode
+# classes, flate2's zlib-rs) still on. The job deliberately installs NO native
+# build tools.
 #
-# That second half was a dead letter for a while: the old `jpeg-encode` helper
+# The no-native-tools part was a dead letter for a while: the old `jpeg-encode` helper
 # crate was an UNCONDITIONAL dep of athenaeum-core, so while it bound the C
 # libjpeg-turbo this job did need cmake/nasm and only passed because the linux
 # runner host happened to have them. jpeg-encode is gone entirely now — JPEG
@@ -190,6 +194,11 @@ check:headless-core:
   # No cache — see the comment in build:windows for why this pipeline has none.
   script:
     - cargo check -p athenaeum-core --no-default-features
+    # Perseus's own feature set (athenaeum-net and -transfer without collab), which `cargo test --workspace` unifies away.
+    - cargo check -p perseus --no-default-features --features preview
+    # Perseus builds on athenaeum-fits/-net/-transfer only, keeps the two restored features, and no shipped graph
+    # switches a test-support feature on.
+    - bash .gitlab/ci/scripts/check_perseus_tree.sh
 
 # --- Shared macOS signing/notarization setup (hidden template job) ---
 # Single source of truth for the Developer ID signing dance: before_script
@@ -391,10 +400,10 @@ test:windows:
 # rustafits is in the graph in every one of those: perseus takes a DIRECT
 # optional dep on the submodule behind its own `preview` feature (on by default,
 # and passed explicitly in the headless build). That is separate from
-# athenaeum-core's `render` feature — `athenaeum-core = { default-features =
-# false }` drops both of core's gated deps, i.e. the `render` (rustafits image
-# pipeline) and `solver` (solvemyastro) modules, none of which a capture node
-# uses.
+# athenaeum-core's `render` feature: Perseus does not depend on athenaeum-core at
+# all (it builds on athenaeum-fits, -net and -transfer; check_perseus_tree.sh
+# holds that), so the `render` (rustafits image pipeline) and `solver`
+# (solvemyastro) modules, none of which a capture node uses, are not in its graph.
 #
 # No C toolchain in any variant since the JPEG encoder went pure-Rust, which is
 # what lets these jobs and the arm64 container build with only the Rust

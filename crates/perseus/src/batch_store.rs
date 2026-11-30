@@ -11,10 +11,10 @@
 //! per-batch record — the batcher (Task 4) writes a row as each package is
 //! formed; the web page (Task 6) lists them newest-first.
 //!
-//! # Why a separate table, not part of `athenaeum-core`'s sync schema
+//! # Why a separate table, not part of `athenaeum-transfer`'s sync schema
 //!
 //! Like [`crate::seen`], this is Perseus-only bookkeeping with no meaning to the
-//! primary or to `athenaeum-core`'s sync engine, so it does not belong in
+//! primary or to `athenaeum-transfer`'s sync engine, so it does not belong in
 //! `sync::store`'s DDL. It lives in the **same** `<data_dir>/perseus.db` file via
 //! its own [`rusqlite::Connection`], which is safe because that file is opened in
 //! WAL mode (multiple connections to one WAL database are an explicitly supported
