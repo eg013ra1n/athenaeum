@@ -12,6 +12,33 @@ use serde::{Deserialize, Serialize};
 /// node id in the real transport.
 pub type NodeId = [u8; 32];
 
+/// Lowercase-hex rendering of a 32-byte node id (64 chars), used as the stored
+/// `peer` / `peer_device` column value. `pub` (not `pub(crate)`) so Perseus (an
+/// external crate) shares this one implementation instead of a local copy
+/// (task M1 review minor (c)).
+pub fn node_id_hex(id: &NodeId) -> String {
+    let mut s = String::with_capacity(64);
+    for b in id {
+        s.push_str(&format!("{b:02x}"));
+    }
+    s
+}
+
+/// Parse the 64-char lowercase-hex form produced by [`node_id_hex`] back into a
+/// [`NodeId`]. Errors on wrong length or non-hex input. `pub` for the same
+/// reason as [`node_id_hex`].
+pub fn node_id_from_hex(s: &str) -> anyhow::Result<NodeId> {
+    if s.len() != 64 {
+        return Err(anyhow::anyhow!("node id hex must be 64 chars, got {}", s.len()));
+    }
+    let mut out = [0u8; 32];
+    for (i, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16)
+            .map_err(|e| anyhow::anyhow!("invalid node id hex: {e}"))?;
+    }
+    Ok(out)
+}
+
 /// UUID-v4 string identifying one shareable package (a set of frames + manifest).
 ///
 /// Carries `Serialize`/`Deserialize`/`Clone` because it is embedded in the

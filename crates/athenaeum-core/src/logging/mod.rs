@@ -2,7 +2,6 @@ pub mod config;
 mod expected_gc_exit;
 mod panic_hook;
 pub use config::LoggingConfig;
-pub(crate) use expected_gc_exit::expect_blob_gc_exit;
 
 use std::path::PathBuf;
 use std::sync::OnceLock;

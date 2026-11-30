@@ -6,7 +6,8 @@
 //! (`sharing::iroh::node`) ends the task exactly that way — its released run
 //! meets the already shut store — so every app exit and every collab store
 //! swap printed an ERROR that is really the expected end of the task. Each
-//! close announces the one failure it causes via [`expect_blob_gc_exit`];
+//! close announces the one failure it causes via
+//! [`expect_blob_gc_exit`](crate::sharing::iroh::gc_exit::expect_blob_gc_exit);
 //! this layer swallows that many matching events and no more, so a GC run
 //! that fails on its own (the store still open) stays an ERROR.
 
@@ -20,22 +21,15 @@ use tracing_subscriber::layer::{Context, Layer};
 const GC_TARGET: &str = "iroh_blobs::store::gc";
 const GC_RUN_FAILED: &str = "error during gc run";
 
-static PENDING: AtomicUsize = AtomicUsize::new(0);
-
-/// Announce that a blob store's GC task is about to end through a failed run
-/// (called once per `StoreGc::close`).
-pub(crate) fn expect_blob_gc_exit() {
-    PENDING.fetch_add(1, Ordering::SeqCst);
-    tracing::debug!("blob store gc closing");
-}
-
 pub(super) struct ExpectedGcExit {
     pending: &'static AtomicUsize,
 }
 
 impl ExpectedGcExit {
     pub(super) fn new() -> Self {
-        Self { pending: &PENDING }
+        Self {
+            pending: crate::sharing::iroh::gc_exit::pending_blob_gc_exits(),
+        }
     }
 }
 

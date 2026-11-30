@@ -23,7 +23,7 @@ use super::types::{
 };
 use super::{FetchSink, ImportProgressSink, SharingTransport};
 use crate::package::MANIFEST_FILENAME;
-use crate::sync::DedupResponder;
+use crate::sharing::dedup_responder::DedupResponder;
 
 /// Per-endpoint fault injection knobs.
 ///
@@ -894,7 +894,7 @@ fn hex32(node_id: &NodeId) -> String {
 mod negotiate_tests {
     use super::*;
     use crate::sharing::iroh::proto::{FullHashEntry, OfferEntry};
-    use crate::sync::DedupResponder;
+    use crate::sharing::dedup_responder::DedupResponder;
     use std::collections::{HashMap, HashSet};
 
     /// A catalog-free [`DedupResponder`] for the loopback handshake test.

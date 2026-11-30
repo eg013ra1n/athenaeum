@@ -65,8 +65,8 @@ use crate::sharing::types::{
     PackageId, PackageLayout, RevokeReason, StartInfo, TransportEvent,
 };
 use crate::sharing::{FetchSink, ImportProgressSink, SharingTransport};
-use crate::sync::status::TransportHealth;
-use crate::sync::DedupResponder;
+use crate::sharing::dedup_responder::DedupResponder;
+use crate::sharing::health::TransportHealth;
 
 use super::pacer::UploadPacer;
 use super::proto::{self, Msg, OfferEntry};
@@ -899,7 +899,7 @@ pub struct SharedIrohNode {
     /// provider-events consumer spawned in this fn, so every metered get
     /// lands here; [`exchange_meter`](Self::exchange_meter) hands the live
     /// runtime a clone to read (Task 12).
-    exchange_meter: Arc<crate::collab::live::meter::ExchangeMeter>,
+    exchange_meter: Arc<super::exchange_meter::ExchangeMeter>,
     /// Serializes [`set_collab_root`](Self::set_collab_root) calls (open → sweep
     /// → swap → shut old) and fences them against [`shutdown`](Self::shutdown).
     collab_mount: tokio::sync::Mutex<()>,
@@ -919,7 +919,7 @@ pub struct SharedIrohNode {
 /// The provisional default of `collab.max_upload_streams` (P21), the limit a
 /// freshly bound node starts with until the host applies the setting.
 fn default_collab_upload_streams() -> usize {
-    crate::settings::defaults::COLLAB_MAX_UPLOAD_STREAMS
+    super::collab_serve::COLLAB_MAX_UPLOAD_STREAMS
         .parse()
         .expect("the collab.max_upload_streams default is a number")
 }
@@ -1031,7 +1031,7 @@ impl StoreGc {
         // The first close only: the one failed run it causes is expected, so
         // logging drops iroh-blobs' ERROR for it.
         if !self.0.closed.swap(true, Ordering::SeqCst) {
-            crate::logging::expect_blob_gc_exit();
+            super::gc_exit::expect_blob_gc_exit();
         }
         self.0.wake.notify_waiters();
     }
@@ -1268,7 +1268,7 @@ impl SharedIrohNode {
         // Live exchange telemetry (spec 2026-09-29 §6.1, Task 11): created
         // before the consumer so the SAME `Arc` metering every served get is
         // the one `exchange_meter()` hands the live runtime.
-        let exchange_meter = Arc::new(crate::collab::live::meter::ExchangeMeter::new());
+        let exchange_meter = Arc::new(super::exchange_meter::ExchangeMeter::new());
         let (collab_events, collab_rx) = provider_event_channel();
         spawn_collab_provider_events(
             collab_rx,
@@ -1386,7 +1386,7 @@ impl SharedIrohNode {
     /// Picked up by the next get; a get already admitted keeps going.
     pub fn set_collab_serve_oracle(
         &self,
-        oracle: Option<Arc<dyn crate::collab::serve::ServeOracle>>,
+        oracle: Option<Arc<dyn super::collab_serve::ServeOracle>>,
     ) {
         let installed = oracle.is_some();
         match self.collab_oracle.write() {
@@ -1405,8 +1405,8 @@ impl SharedIrohNode {
     /// Returns whether it replaced.
     pub fn replace_collab_serve_oracle_if(
         &self,
-        current: &Arc<dyn crate::collab::serve::ServeOracle>,
-        oracle: Option<Arc<dyn crate::collab::serve::ServeOracle>>,
+        current: &Arc<dyn super::collab_serve::ServeOracle>,
+        oracle: Option<Arc<dyn super::collab_serve::ServeOracle>>,
     ) -> bool {
         let installed = oracle.is_some();
         let mut slot = match self.collab_oracle.write() {
@@ -1430,7 +1430,7 @@ impl SharedIrohNode {
 
     /// The installed collab serve oracle (tests: whose is it).
     #[cfg(test)]
-    pub fn collab_serve_oracle(&self) -> Option<Arc<dyn crate::collab::serve::ServeOracle>> {
+    pub fn collab_serve_oracle(&self) -> Option<Arc<dyn super::collab_serve::ServeOracle>> {
         self.collab_oracle
             .read()
             .unwrap_or_else(|p| p.into_inner())
@@ -1438,10 +1438,10 @@ impl SharedIrohNode {
     }
 
     /// Set the limit on simultaneous collab upload streams (L11), clamped to
-    /// [`COLLAB_UPLOAD_STREAMS_RANGE`](crate::settings::COLLAB_UPLOAD_STREAMS_RANGE).
+    /// [`COLLAB_UPLOAD_STREAMS_RANGE`](super::collab_serve::COLLAB_UPLOAD_STREAMS_RANGE).
     /// Applies to the next get; streams already running keep going.
     pub fn set_collab_upload_limit(&self, streams: usize) {
-        let range = crate::settings::COLLAB_UPLOAD_STREAMS_RANGE;
+        let range = super::collab_serve::COLLAB_UPLOAD_STREAMS_RANGE;
         let streams = streams.clamp(*range.start(), *range.end());
         self.collab_gauge.set_limit(streams);
         tracing::info!(streams, "collab upload stream limit applied");
@@ -1453,7 +1453,7 @@ impl SharedIrohNode {
     }
 
     /// Live exchange telemetry for this node (spec 2026-09-29 §6.1).
-    pub(crate) fn exchange_meter(&self) -> Arc<crate::collab::live::meter::ExchangeMeter> {
+    pub(crate) fn exchange_meter(&self) -> Arc<super::exchange_meter::ExchangeMeter> {
         Arc::clone(&self.exchange_meter)
     }
 

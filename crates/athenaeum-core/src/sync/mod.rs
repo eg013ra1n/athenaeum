@@ -43,10 +43,7 @@
 //! `Queued → Announced → Transferring → Delivered → Confirmed`, with `Failed`
 //! terminal (max-attempts exhaustion or explicit cancel).
 
-use anyhow::{anyhow, Result};
 use chrono::Utc;
-
-use crate::sharing::types::NodeId;
 
 /// Threshold (ms) above which a completed sync store write is logged as slow
 /// (Task 4.1, candidate (b) — SQLite write contention between the sender's and
@@ -100,6 +97,7 @@ pub use receiver::{
     SyncProgressEvent, SyncReceiver, SyncReceiverHandle, SyncRuntime,
     DEFAULT_MAX_CONCURRENT_RECEIVES,
 };
+pub use crate::sharing::types::{node_id_from_hex, node_id_hex};
 pub use responder::{CatalogDedupResponder, DedupResponder};
 pub use sender::{PrepareRuntime, StartedSender, SyncSenderRuntime};
 pub use status::{
@@ -112,31 +110,4 @@ pub use store::{ensure_history_columns, CatalogSyncStore, StandaloneSyncStore, S
 /// precision, `Z` suffix. Sortable as text, unambiguous across time zones.
 pub(crate) fn now_iso() -> String {
     Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
-}
-
-/// Lowercase-hex rendering of a 32-byte node id (64 chars), used as the stored
-/// `peer` / `peer_device` column value. `pub` (not `pub(crate)`) so Perseus (an
-/// external crate) shares this one implementation instead of a local copy
-/// (task M1 review minor (c)).
-pub fn node_id_hex(id: &NodeId) -> String {
-    let mut s = String::with_capacity(64);
-    for b in id {
-        s.push_str(&format!("{b:02x}"));
-    }
-    s
-}
-
-/// Parse the 64-char lowercase-hex form produced by [`node_id_hex`] back into a
-/// [`NodeId`]. Errors on wrong length or non-hex input. `pub` for the same
-/// reason as [`node_id_hex`].
-pub fn node_id_from_hex(s: &str) -> Result<NodeId> {
-    if s.len() != 64 {
-        return Err(anyhow!("node id hex must be 64 chars, got {}", s.len()));
-    }
-    let mut out = [0u8; 32];
-    for (i, byte) in out.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16)
-            .map_err(|e| anyhow!("invalid node id hex: {e}"))?;
-    }
-    Ok(out)
 }

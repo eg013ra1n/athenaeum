@@ -83,7 +83,7 @@ use super::types::{
 use super::types::{NodeId, PackageId, TransportEvent};
 #[cfg(any(test, feature = "test-support"))]
 use super::{FetchSink, ImportProgressSink, SharingTransport};
-use crate::sync::DedupResponder;
+use crate::sharing::dedup_responder::DedupResponder;
 
 // The live collab fetch engine; its one production caller (`api::collab_live`)
 // needs `render` + `solver`, so a headless build compiles it for tests only.
@@ -91,6 +91,9 @@ use crate::sync::DedupResponder;
 pub(crate) mod assign;
 pub mod blobs;
 pub mod collab_pool;
+pub mod collab_serve;
+pub mod exchange_meter;
+pub mod gc_exit;
 pub mod node;
 pub mod pacer;
 pub mod proto;
@@ -1046,7 +1049,7 @@ impl Drop for StreamPermit {
 /// fetcher reads as "busy, retry later" (Task 12). The app installs the
 /// catalog-backed oracle as soon as it binds the node
 /// (`api::sync::ensure_iroh_node`).
-pub type SharedServeOracle = Arc<RwLock<Option<Arc<dyn crate::collab::serve::ServeOracle>>>>;
+pub type SharedServeOracle = Arc<RwLock<Option<Arc<dyn collab_serve::ServeOracle>>>>;
 
 /// The accepted connections of one blobs provider, keyed by the provider's
 /// `connection_id` (`Connection::stable_id`, the id iroh-blobs puts on every
@@ -1199,9 +1202,9 @@ pub(crate) fn spawn_collab_provider_events(
     oracle: SharedServeOracle,
     gauge: Arc<StreamGauge>,
     conns: Arc<ConnRegistry>,
-    meter: Arc<crate::collab::live::meter::ExchangeMeter>,
+    meter: Arc<exchange_meter::ExchangeMeter>,
 ) -> tokio::task::JoinHandle<()> {
-    use crate::collab::live::meter::{device_id_of, FlowDirection};
+    use exchange_meter::{device_id_of, FlowDirection};
 
     tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
@@ -1374,7 +1377,7 @@ pub(crate) fn spawn_collab_provider_events(
 
 /// The installed oracle, cloned out from under the lock (never held across
 /// an await). A poisoned slot is logged and read through.
-fn current_oracle(slot: &SharedServeOracle) -> Option<Arc<dyn crate::collab::serve::ServeOracle>> {
+fn current_oracle(slot: &SharedServeOracle) -> Option<Arc<dyn collab_serve::ServeOracle>> {
     match slot.read() {
         Ok(guard) => guard.clone(),
         Err(poisoned) => {
@@ -1389,11 +1392,11 @@ fn current_oracle(slot: &SharedServeOracle) -> Option<Arc<dyn crate::collab::ser
 /// oracle only the upload stream limit is checked (see
 /// [`SharedServeOracle`]). `Ok((Some(permit), rec))` admits a counted get;
 /// `Ok((None, rec))` an observe or a get with `count_stream == false`. `rec`
-/// is the looked-up [`ServeRecord`](crate::collab::serve::ServeRecord)
+/// is the looked-up [`ServeRecord`](collab_serve::ServeRecord)
 /// whenever an oracle is installed and found one — `None` when there is no
 /// oracle to ask (Task 11: the caller meters an admitted get by it).
 async fn collab_serve_verdict(
-    oracle: Option<Arc<dyn crate::collab::serve::ServeOracle>>,
+    oracle: Option<Arc<dyn collab_serve::ServeOracle>>,
     hash: Hash,
     gauge: &Arc<StreamGauge>,
     count_stream: bool,
@@ -1401,12 +1404,11 @@ async fn collab_serve_verdict(
 ) -> Result<
     (
         Option<StreamPermit>,
-        Option<crate::collab::serve::ServeRecord>,
+        Option<collab_serve::ServeRecord>,
     ),
     AbortReason,
 > {
-    use crate::collab::serve::{decide, ServeDecision};
-    use crate::collab::storage::sweep::Stamp;
+    use collab_serve::{decide, ServeDecision, Stamp};
 
     let blake3_hex = hash.to_hex().to_string();
     let limit = if count_stream {

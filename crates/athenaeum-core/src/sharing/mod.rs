@@ -17,6 +17,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use tokio::sync::mpsc;
 
+pub mod dedup_responder;
+pub mod health;
 pub mod iroh;
 #[cfg(any(test, feature = "test-support"))]
 pub mod loopback;
