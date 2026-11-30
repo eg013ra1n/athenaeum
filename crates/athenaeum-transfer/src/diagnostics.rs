@@ -6,7 +6,7 @@
 //! task can map it to human text and an operator can grep the structured log.
 //!
 //! The engine only ever sees an [`anyhow`] error chain through the
-//! [`SharingTransport`](crate::sharing::SharingTransport) trait — never a typed
+//! [`SharingTransport`](athenaeum_net::sharing::SharingTransport) trait — never a typed
 //! iroh error — so classification is purely string-based.
 //! A class is a best-effort diagnostic hint, never an authorization signal.
 

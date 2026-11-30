@@ -1,0 +1,46 @@
+[package]
+name = "athenaeum-transfer"
+version = "0.7.2"
+description = "Athenaeum personal-sync sender: the send engine, the history store, retention and the progress events"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+athenaeum-net = { path = "../athenaeum-net" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+rusqlite = { version = "0.40", features = ["bundled"] }
+chrono = { version = "0.4", features = ["serde"] }
+anyhow = "1"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+uuid = { version = "1", features = ["v4"] }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "rt-multi-thread", "fs", "io-util", "net"] }
+async-trait = "0.1"
+tracing = "0.1"
+# Only for `iroh::EndpointAddr`, which `SharingTransport::add_peer_addr` and the engine's `AddrRefresher` name; the exact pin
+# athenaeum-net has, so the lock keeps one iroh.
+iroh = "=1.2.0"
+# no-serde-warnings: ts-rs cannot parse type-irrelevant serde attrs and warns on every build; the generated-output
+# diff in athenaeum-core's tests/ts_contract.rs is the real guard.
+ts-rs = { version = "12", features = ["chrono-impl", "no-serde-warnings"], optional = true }
+
+# Unix statvfs for the retention disk-usage probe (`retention::disk_usage_pct`); the same single libc 0.2 core names.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[features]
+# ts-rs derives on the types the app generates TypeScript for (the progress events and the transfer file counts);
+# never in default.
+ts = ["dep:ts-rs", "athenaeum-net/ts"]
+# The transport doubles (`LoopbackTransport`, ...) the engine's own tests drive; never in default.
+test-support = ["athenaeum-net/test-support"]
+
+[dev-dependencies]
+# The engine tests drive the in-process `LoopbackTransport`, so they need the net crate's test doubles even when this
+# crate is built alone.
+athenaeum-net = { path = "../athenaeum-net", features = ["test-support"] }
+tempfile = "3"
+tokio = { version = "1", features = ["net", "test-util"] }
+# The log-target tests capture events with a layer.
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }

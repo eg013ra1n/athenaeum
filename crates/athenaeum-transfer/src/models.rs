@@ -10,7 +10,7 @@ use anyhow::{anyhow, Result};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
-use crate::sharing::types::{NodeId, PackageLayout};
+use athenaeum_net::sharing::types::{NodeId, PackageLayout};
 
 /// Sender-side lifecycle of one outbound package.
 ///
@@ -22,7 +22,8 @@ use crate::sharing::types::{NodeId, PackageLayout};
 /// is non-terminal and re-driven on crash-resume — except
 /// [`Preparing`](Self::Preparing), whose in-progress staging a restart cannot
 /// resume, so the startup heal fails it instead of re-driving it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum OutboundState {
     /// Row inserted, payload not yet staged: the preparation worker is copying +
@@ -119,7 +120,8 @@ impl OutboundState {
 /// sender's resend like any other attempt terminal. Terminal states
 /// ([`Done`](Self::Done), [`Failed`](Self::Failed), [`Cancelled`](Self::Cancelled))
 /// are excluded from [`inbound_active`](super::store::inbound_active).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum InboundState {
     /// Advertised to us; not yet fetched.
@@ -206,7 +208,7 @@ impl InboundState {
 /// One row of `sync_inbound`: the durable state of a package we are receiving
 /// (Task 11). Keyed uniquely on `(peer, package_id)`; `peer` is the sending
 /// node id (hex). `bytes_done` is refreshed live during the fetch stage from the
-/// transport's [`FetchEvent::Batch`](crate::sharing::types::FetchEvent) ticks.
+/// transport's [`FetchEvent::Batch`](athenaeum_net::sharing::types::FetchEvent) ticks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboundRow {
@@ -289,7 +291,8 @@ pub struct InboundRow {
 /// Direction of a transfer recorded in [`HistoryRow`]. This sender-side task
 /// only ever writes [`Sent`](Self::Sent); [`Received`](Self::Received) is for
 /// the receiver task (A7) writing into the same table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Direction {
     Sent,
@@ -384,7 +387,12 @@ pub struct OutboundRow {
 
 /// One row of `sync_history`: an append-only audit entry for a per-frame
 /// transfer event (transfer started, confirmed, failed, or cancelled).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+// The field docs below are the generated TypeScript's comments, which stay byte-identical across the crate split; their
+// two intra-doc links name `athenaeum-core` paths (and `package`, which moved to `athenaeum-net`), so rustdoc cannot
+// resolve them from here.
+#[allow(rustdoc::broken_intra_doc_links)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryRow {
     pub frame_uuid: String,
@@ -446,11 +454,11 @@ pub struct HistoryQuery {
     /// project-dimension passthrough (Stage II collab, Task 11).
     pub project: Option<String>,
     /// Exact per-package batch-key filter (unfiltered when absent) — Task 14's
-    /// per-batch detail read ([`list_transfer_files`](crate::api::sync::list_transfer_files))
+    /// per-batch detail read (`list_transfer_files`)
     /// scopes a package's per-frame rows by [`HistoryRow::package_id`].
     pub package_id: Option<String>,
     /// When `true`, drop per-frame collab landing rows (`project IS NOT NULL
-    /// AND package_id IS NULL`) — [`list_history`](crate::api::sync::list_history)'s
+    /// AND package_id IS NULL`) — `list_history`'s
     /// Transfers-page read sets this so collab traffic shows up as receive
     /// sessions (Task 13), not as one row per landed frame crowding out
     /// personal transfers. Every other caller (per-batch detail reads,
@@ -462,7 +470,7 @@ pub struct HistoryQuery {
 
 // ── Transfers Status Model v2: per-file rows + event-log rows ────────────────
 //
-// The DB-side cousins of the wire manifest ([`AnnounceFileEntry`](crate::sharing::types::AnnounceFileEntry)):
+// The DB-side cousins of the wire manifest ([`AnnounceFileEntry`](athenaeum_net::sharing::types::AnnounceFileEntry)):
 // one persisted row per file per batch on each side, so per-file status survives
 // restart/resume (spec §D4), plus a capped per-batch event journal (§D7). DDL +
 // CRUD live in [`super::store`]; text encodings go through the explicit
@@ -475,7 +483,8 @@ pub struct HistoryQuery {
 /// per-frame verdict for it. [`Failed`](Self::Failed) is the one rung off that
 /// walk — terminal, and the only ERROR state: the file whose staging broke a
 /// preparation that never reached the engine (transfer-prepare spec §3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum OutboundFileState {
     /// Persisted at build time; not yet served.
@@ -529,7 +538,8 @@ impl OutboundFileState {
 /// §D4). Mirrors [`InboundState`]'s `as_str`/`from_db` shape: a file walks
 /// `Announced → Fetching → Fetched → Done`, or lands `Failed` when its fetch/ingest
 /// fails.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum InboundFileState {
     /// Advertised in the announce manifest; not yet fetched.
@@ -650,7 +660,7 @@ pub struct SyncEventRow {
 ///
 /// `done` and `failed` are mutually exclusive; the remainder (`total - done -
 /// failed`) is still in flight. See
-/// [`crate::sync::store::outbound_file_counts`] for the exact SQL and the
+/// [`crate::store::outbound_file_counts`] for the exact SQL and the
 /// precise definitions:
 /// - **failed** — a file whose per-file `state` is `failed` OR whose `outcome`
 ///   starts with `rejected` (the receiver refused it).
@@ -671,7 +681,8 @@ pub struct SyncEventRow {
 ///   per-file rows alone, which is what a `preparing` row's summary falls back
 ///   to while its payload dir (and therefore its manifest) does not exist yet
 ///   (transfer-prepare spec §3.8).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TransferFileCounts {
     /// Total per-file rows for the batch (0 for a legacy pre-v2 batch with no

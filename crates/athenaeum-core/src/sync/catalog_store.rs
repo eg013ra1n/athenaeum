@@ -19,7 +19,44 @@ use super::models::{
     now_iso, Direction, HistoryQuery, HistoryRow, OutboundFileRow, OutboundFileState, OutboundRow,
     OutboundState,
 };
-use super::store::*;
+use super::store::{
+    DDL_HISTORY,
+    DDL_INBOUND,
+    DDL_INBOUND_FILES,
+    DDL_INDEXES,
+    DDL_OUTBOUND,
+    DDL_OUTBOUND_FILES,
+    DDL_RECEIPTS,
+    DDL_SYNC_EVENTS,
+    DDL_SYNC_SOURCES,
+    OUTBOUND_COLS,
+    OutboundRaw,
+    SyncStore,
+    all_outbound_rows,
+    append_sync_event,
+    confirmed_outbound_rows,
+    count_receipts,
+    count_satisfied_receipts,
+    ensure_history_columns,
+    ensure_inbound_columns,
+    ensure_outbound_columns,
+    insert_history_row,
+    insert_outbound_with_files,
+    insert_outbound_with_files_in_state,
+    list_outbound_files,
+    load_receipts,
+    outbound_raw_from_row,
+    outbound_row_by_id,
+    replace_outbound_files,
+    reset_outbound_for_resend,
+    search_history_rows,
+    set_outbound_file_state,
+    set_outbound_state_if,
+    settle_outbound_files_terminal,
+    to_outbound,
+    update_outbound_file_size,
+    wipe_transfer_bookkeeping_on_upgrade,
+};
 
 /// [`SyncStore`] backed by the **app catalog** SQLite file (task A7).
 ///
@@ -449,6 +486,7 @@ mod tests {
     use crate::sharing::types::TransportEvent;
     use crate::sharing::SharingTransport;
     use crate::sync::{SyncEngine, SyncStore};
+    use crate::sync::store::{outbound_file_counts, set_outbound_display_name};
 
     const PEER: NodeId = [7u8; 32];
 

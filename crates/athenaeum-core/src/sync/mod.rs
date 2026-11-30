@@ -44,29 +44,25 @@
 //! terminal (max-attempts exhaustion or explicit cancel).
 
 pub mod catalog_store;
-pub mod cleanup_coord;
-pub mod content_hash;
+pub use athenaeum_transfer::cleanup_coord;
+pub use athenaeum_transfer::content_hash;
 pub mod dedup;
-pub mod diagnostics;
-pub mod display_state;
-pub mod engine;
+pub use athenaeum_transfer::diagnostics;
+pub use athenaeum_transfer::display_state;
+pub use athenaeum_transfer::engine;
 pub mod ingest;
-pub mod models;
-pub mod progress_events;
+pub use athenaeum_transfer::models;
+pub use athenaeum_transfer::progress_events;
 pub mod receiver;
 pub mod refusal;
 pub mod responder;
-pub mod retention;
+pub use athenaeum_transfer::retention;
 pub mod sender;
 pub mod status;
 pub mod store;
 
 #[cfg(test)]
-mod engine_tests;
-#[cfg(test)]
 mod ingest_tests;
-#[cfg(test)]
-mod retention_tests;
 #[cfg(test)]
 mod sender_tests;
 #[cfg(test)]

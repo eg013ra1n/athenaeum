@@ -1,7 +1,7 @@
 //! Acceptance floor for task A4: the five named state-machine tests.
 //!
 //! Each drives the [`SyncEngine`] end to end over the in-process
-//! [`LoopbackTransport`](crate::sharing::loopback::LoopbackTransport) + a
+//! [`LoopbackTransport`](athenaeum_net::sharing::loopback::LoopbackTransport) + a
 //! [`StandaloneSyncStore`] in a tempdir. The engine is the *sender*; the test
 //! plays a reactive *receiver* that fetches on every `AnnounceReceived` and acks
 //! on success — so a re-announce (fresh enqueue, retry, or crash-resume)
@@ -21,22 +21,22 @@ use tempfile::tempdir;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
-use crate::package::{
+use athenaeum_net::package::{
     self, write_package, ManifestRecord, PayloadKind, MANIFEST_FILENAME, MANIFEST_VERSION,
 };
-use crate::sharing::iroh::proto::{FullHashEntry, OfferEntry};
-use crate::sharing::loopback::{FaultPlan, LoopbackNetwork, LoopbackTransport};
-use crate::sharing::types::{
+use athenaeum_net::sharing::iroh::proto::{FullHashEntry, OfferEntry};
+use athenaeum_net::sharing::loopback::{FaultPlan, LoopbackNetwork, LoopbackTransport};
+use athenaeum_net::sharing::types::{
     AnnounceFileEntry, FrameReceipt, NodeId, PackageAnnounce, PackageId, PackageLayout,
     ReceiptOutcome, RevokeReason, StartInfo, TransportEvent,
 };
-use crate::sharing::{noop_fetch_sink, FetchSink, ImportProgressSink, SharingTransport};
-use crate::sync::diagnostics::ConnectClass;
+use athenaeum_net::sharing::{noop_fetch_sink, FetchSink, ImportProgressSink, SharingTransport};
+use crate::diagnostics::ConnectClass;
 
 use super::cleanup_coord::SharedPackageCleanup;
 use super::engine::{retry_backoff, PackageCleanupSink, SyncEngineHandle};
 use super::store::{StandaloneSyncStore, SyncStore};
-use super::DedupResponder;
+use athenaeum_net::sharing::dedup_responder::DedupResponder;
 use super::{Direction, HistoryQuery, OutboundFileState, OutboundState, SyncConfig, SyncEngine};
 
 /// Build a one-frame package under `src_root`'s parent and return its directory.
@@ -1622,7 +1622,7 @@ async fn absent_peer_probes_with_one_package_then_presence_releases_all() {
 /// is exactly what the escalating schedule exists to prevent.
 #[test]
 fn ordinary_contact_releases_only_what_the_absence_parked() {
-    use crate::sync::engine::{ids_to_release, ReachabilityProof};
+    use crate::engine::{ids_to_release, ReachabilityProof};
     let pending = [1i64, 2, 3];
     // 2 was parked by an absence; 3 is armed by its own ack timeout.
     let parked: HashSet<i64> = [2i64].into_iter().collect();
@@ -1639,7 +1639,7 @@ fn ordinary_contact_releases_only_what_the_absence_parked() {
 /// audit F7 — is released too. Spec §6 makes the beacon its ONLY rescue.
 #[test]
 fn a_beacon_releases_every_armed_package_including_ack_timeouts() {
-    use crate::sync::engine::{ids_to_release, ReachabilityProof};
+    use crate::engine::{ids_to_release, ReachabilityProof};
     let pending = [1i64, 2, 3];
     let parked: HashSet<i64> = [2i64].into_iter().collect();
 
@@ -1984,7 +1984,7 @@ async fn timeouts_back_off_forever_without_failing() {
 // wall-clock stamp reused from persistence) so an owner smoke reads the retry
 // schedule with a one-line `query_logs` instead of watching the UI countdown.
 // A minimal thread-local capture layer (mirrors the `sharing::iroh::tests`
-// pattern) scoped to `athenaeum_core::sync` targets; `#[tokio::test]` is a
+// pattern) scoped to `athenaeum_transfer` targets; `#[tokio::test]` is a
 // current-thread runtime, so the engine worker task runs on this thread and its
 // events are captured by the `set_default` subscriber.
 // ---------------------------------------------------------------------------
@@ -2044,7 +2044,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for CaptureLayer {
         if !event
             .metadata()
             .target()
-            .starts_with("athenaeum_core::sync")
+            .starts_with("athenaeum_transfer")
         {
             return;
         }
@@ -3561,7 +3561,7 @@ fn build_project_package(
         frame_meta: serde_json::json!({ "filename": filename, "object": "M42" }),
         analysis: None,
         app_version: "test".to_string(),
-        project: Some(crate::package::ProjectStamp {
+        project: Some(athenaeum_net::package::ProjectStamp {
             project_id: project_id.to_string(),
             package_id: hub_package_id.to_string(),
             thresholds_version: None,
@@ -3655,8 +3655,8 @@ struct RetryProbeTransport {
 
 #[async_trait::async_trait]
 impl SharingTransport for RetryProbeTransport {
-    async fn start(&self) -> anyhow::Result<crate::sharing::types::StartInfo> {
-        Ok(crate::sharing::types::StartInfo {
+    async fn start(&self) -> anyhow::Result<athenaeum_net::sharing::types::StartInfo> {
+        Ok(athenaeum_net::sharing::types::StartInfo {
             node_id: self.node_id,
             pairing_ticket: String::new(),
         })
@@ -3701,12 +3701,12 @@ impl SharingTransport for RetryProbeTransport {
     async fn ack(
         &self,
         _to: NodeId,
-        _pid: &crate::sharing::types::PackageId,
+        _pid: &athenaeum_net::sharing::types::PackageId,
         _r: Vec<FrameReceipt>,
     ) -> anyhow::Result<()> {
         Ok(())
     }
-    async fn release(&self, _pid: &crate::sharing::types::PackageId) -> anyhow::Result<()> {
+    async fn release(&self, _pid: &athenaeum_net::sharing::types::PackageId) -> anyhow::Result<()> {
         Ok(())
     }
     fn add_peer_addr(&self, addr: iroh::EndpointAddr) {
@@ -3743,7 +3743,7 @@ async fn retry_path_re_resolves_and_re_adds_peer_address() {
     // A counting refresher that returns the peer's (freshly built) address.
     let refresh_count = Arc::new(AtomicUsize::new(0));
     let rc = Arc::clone(&refresh_count);
-    let refresher: crate::sync::engine::AddrRefresher = Arc::new(move |p: NodeId| {
+    let refresher: crate::engine::AddrRefresher = Arc::new(move |p: NodeId| {
         let rc = Arc::clone(&rc);
         Box::pin(async move {
             rc.fetch_add(1, SeqCst);
@@ -4597,7 +4597,7 @@ async fn retry_replaces_stale_addressing_after_classified_dial_failure() {
     });
 
     // The refresher yields the peer's CURRENT (fresh) address — a different relay.
-    let refresher: crate::sync::engine::AddrRefresher = Arc::new(move |p: NodeId| {
+    let refresher: crate::engine::AddrRefresher = Arc::new(move |p: NodeId| {
         Box::pin(async move {
             let id = iroh::EndpointId::from_bytes(&p).ok()?;
             Some(iroh::EndpointAddr::new(id).with_relay_url(fresh_relay.parse().unwrap()))
@@ -4699,7 +4699,7 @@ async fn retry_refresh_unavailable_warns_with_peer() {
         keep_tx: std::sync::Mutex::new(None),
         added: Arc::new(std::sync::Mutex::new(Vec::new())),
     });
-    let refresher: crate::sync::engine::AddrRefresher =
+    let refresher: crate::engine::AddrRefresher =
         Arc::new(|_p: NodeId| Box::pin(async { None::<iroh::EndpointAddr> }));
 
     let pkg = build_package(
@@ -5042,15 +5042,15 @@ fn entries(frames: &[(&str, &str, u64)]) -> Vec<AnnounceFileEntry> {
 }
 
 /// The outbound per-file rows for `id` via the `SyncStore` trait method.
-fn files_of(store: &StandaloneSyncStore, id: i64) -> Vec<crate::sync::OutboundFileRow> {
+fn files_of(store: &StandaloneSyncStore, id: i64) -> Vec<crate::OutboundFileRow> {
     store.list_outbound_files(id).unwrap()
 }
 
 /// The one file row whose `rel_path == rel` (panics if absent).
 fn file_row<'a>(
-    rows: &'a [crate::sync::OutboundFileRow],
+    rows: &'a [crate::OutboundFileRow],
     rel: &str,
-) -> &'a crate::sync::OutboundFileRow {
+) -> &'a crate::OutboundFileRow {
     rows.iter()
         .find(|r| r.rel_path == rel)
         .unwrap_or_else(|| panic!("no file row {rel} in {rows:?}"))
@@ -5060,7 +5060,7 @@ fn file_row<'a>(
 /// to the WAL db (committed events are visible to a second reader).
 fn sent_event_kinds(db_path: &Path, id: i64) -> Vec<String> {
     let conn = rusqlite::Connection::open(db_path).unwrap();
-    crate::sync::store::list_sync_events(&conn, Direction::Sent, &id.to_string())
+    crate::store::list_sync_events(&conn, Direction::Sent, &id.to_string())
         .unwrap()
         .into_iter()
         .map(|e| e.kind)
@@ -6465,10 +6465,10 @@ async fn a_preparing_row_is_neither_resumed_nor_driven() {
     let preparing_id = {
         let conn = rusqlite::Connection::open(&db_path).unwrap();
         conn.execute_batch("PRAGMA busy_timeout = 5000;").unwrap();
-        crate::sync::store::insert_outbound_with_files_in_state(
+        crate::store::insert_outbound_with_files_in_state(
             &conn,
             &worker_dir.to_string_lossy(),
-            &crate::sharing::types::node_id_hex(&receiver_id),
+            &athenaeum_net::sharing::types::node_id_hex(&receiver_id),
             Some("Preparing batch"),
             &[AnnounceFileEntry {
                 rel_path: "preparing.fits".to_string(),

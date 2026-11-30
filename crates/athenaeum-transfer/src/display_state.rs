@@ -296,7 +296,7 @@ mod tests {
     /// opposite sides of the store, and nothing but this test ties them together.
     #[test]
     fn absent_prefixes_match_the_engine_classes() {
-        use crate::sync::diagnostics::ConnectClass;
+        use crate::diagnostics::ConnectClass;
         for class in [
             ConnectClass::NoRoute,
             ConnectClass::Timeout,

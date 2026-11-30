@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use chrono::{Duration, Utc};
 use rusqlite::{params, Connection};
 
-use crate::sharing::types::{NodeId, PackageLayout};
+use athenaeum_net::sharing::types::{NodeId, PackageLayout};
 
 use super::retention::{evaluate_and_apply, DeleteOutcome, RetentionPolicy};
 use super::store::{StandaloneSyncStore, SyncStore};

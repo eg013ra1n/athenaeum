@@ -12,7 +12,8 @@ use serde::Serialize;
 /// receive-side tick (`received`/`fetching`/`ingesting`) from a send-side tick
 /// (`queued`/`transferring`), so the Transfers UI can route one event stream to
 /// the right pane without a second channel.
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SyncProgressEvent {
     pub package_id: String,
@@ -38,11 +39,12 @@ pub struct SyncProgressEvent {
 }
 
 /// `sync-file-progress` payload: per-file fetch progress for one collection entry
-/// (Task 11), emitted from the receiver's [`FetchSink`](crate::sharing::FetchSink)
+/// (Task 11), emitted from the receiver's [`FetchSink`](athenaeum_net::sharing::FetchSink)
 /// as the transport streams a package's files. Distinct from the per-package
 /// `sync-progress` stage tick so the Transfers UI can show a live per-file bar
 /// without overloading the stage channel. Progress is UI data — never a log.
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SyncFileProgressEvent {
     pub package_id: String,
@@ -55,7 +57,8 @@ pub struct SyncFileProgressEvent {
 }
 
 /// `sync-finished` payload: emitted once per package at the end of processing.
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SyncFinishedEvent {
     pub package_id: String,

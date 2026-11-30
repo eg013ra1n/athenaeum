@@ -53,14 +53,14 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use crate::events::{emit_event, ProgressEmitter};
-use crate::package::{self, ManifestRecord, MANIFEST_FILENAME};
-use crate::sharing::iroh::node::BoxFuture;
-use crate::sharing::iroh::proto::OfferEntry;
-use crate::sharing::types::{
+use athenaeum_net::package::{self, ManifestRecord, MANIFEST_FILENAME};
+use athenaeum_net::sharing::iroh::node::BoxFuture;
+use athenaeum_net::sharing::iroh::proto::OfferEntry;
+use athenaeum_net::sharing::types::{
     node_id_hex, AnnounceFileEntry, FrameReceipt, NodeId, PackageAnnounce, PackageId,
     PackageLayout, ReceiptOutcome, RevokeReason, TransportEvent,
 };
-use crate::sharing::{ImportProgressSink, SharingTransport};
+use athenaeum_net::sharing::{ImportProgressSink, SharingTransport};
 
 use super::diagnostics::{classify_send_error, ConnectClass};
 use super::models::{
@@ -762,7 +762,7 @@ impl SyncEngineHandle {
     /// or `None` when the last serve tick is older than `freshness` (or none has
     /// arrived). The status layer's answer to "is the receiver busy with a sibling
     /// of this batch?" — see
-    /// [`outbound_display_state`](crate::sync::status::outbound_display_state).
+    /// [`outbound_display_state`](super::display_state::outbound_display_state).
     ///
     /// Reads the shared slot directly, like [`status_snapshot`](Self::status_snapshot)
     /// reads the store: a status poll must never queue behind a worker that is busy
@@ -2386,7 +2386,7 @@ impl Worker {
     /// for no live slot (already confirmed / terminal, or an unknown package) is
     /// dropped at debug. `bytes_sent` is the true collection-wide cumulative
     /// upload offset — summed across every blob by the iroh consumer's
-    /// [`UploadAccumulator`](crate::sharing::iroh::UploadAccumulator), NOT
+    /// [`UploadAccumulator`](athenaeum_net::sharing::iroh::UploadAccumulator), NOT
     /// a single blob's offset (a real bug caught in review: the provider's
     /// `Progress.end_offset` is per-blob, so a naive running-max freezes at the
     /// largest blob's size) — clamped to the announce's `byte_size` because the
@@ -2727,7 +2727,7 @@ impl Worker {
                 Some(r) => r,
                 None => {
                     let dir = self.pending.get(&key).map(|p| p.dir.clone());
-                    dir.and_then(|d| crate::package::read_manifest(&d).ok())
+                    dir.and_then(|d| athenaeum_net::package::read_manifest(&d).ok())
                         .unwrap_or_default()
                 }
             }
@@ -2855,7 +2855,7 @@ impl Worker {
             .get(&key)
             .map(|p| (p.dir.clone(), p.want.clone()))
             .expect("key from live find");
-        let expected: Vec<String> = match crate::package::read_manifest(&dir) {
+        let expected: Vec<String> = match athenaeum_net::package::read_manifest(&dir) {
             Ok(records) => records
                 .into_iter()
                 .filter(|r| match &want {
@@ -3384,7 +3384,7 @@ fn filename_of(rel_path: &str) -> String {
 /// package directory, which is exactly the last component of the durable
 /// `sync_outbound.package_ref`. Stamped into `sync_history.package_id` by every
 /// sender-side history writer so
-/// [`list_transfer_files`](crate::api::sync::list_transfer_files) can recover the
+/// `list_transfer_files` can recover the
 /// same key from the outbound row and join a package's per-frame verdicts back to
 /// its manifest. `None` only for the pathological path with no final component.
 fn package_dir_key(dir: &Path) -> Option<String> {
@@ -3456,7 +3456,7 @@ fn announce_for_dir(dir: &Path) -> Result<PackageAnnounce> {
     })
 }
 
-/// Build the dedup [`Offer`](crate::sharing::iroh::proto::Msg::Offer) for a
+/// Build the dedup [`Offer`](athenaeum_net::sharing::iroh::proto::Msg::Offer) for a
 /// package: one [`OfferEntry`] per manifest record keyed by `rel_path` + the
 /// SAMPLING xxh3 (`duplicates::compute_xxhash`, matching `files.content_hash`),
 /// plus a `rel_path → full xxh3` map for the second (full-hash) handshake round.
@@ -3486,7 +3486,7 @@ fn build_offer(
 /// Free the payload copies a confirmed package's directory holds, keeping only
 /// `manifest.ndjson`, and return the number of bytes reclaimed.
 ///
-/// [`write_package`](crate::package::write_package) *copies* every source file
+/// [`write_package`](athenaeum_net::package::write_package) *copies* every source file
 /// into the package dir; once a package is `Confirmed` it is terminal and never
 /// re-served, so those copies are pure dead weight — without this an observatory
 /// keeps a full duplicate of every night it sends. The manifest is deliberately

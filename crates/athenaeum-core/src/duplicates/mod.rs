@@ -9,7 +9,7 @@ use std::io::BufReader;
 use anyhow::Result;
 use xxhash_rust::xxh3::Xxh3;
 
-pub use crate::sync::content_hash::compute_xxhash;
+pub use athenaeum_transfer::content_hash::compute_xxhash;
 
 /// Group files by size and hash to find duplicates
 /// This function is a wrapper - actual implementation is in db::find_duplicate_groups

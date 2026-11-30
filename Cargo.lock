@@ -388,6 +388,7 @@ dependencies = [
  "athenaeum-core",
  "athenaeum-fits",
  "athenaeum-net",
+ "athenaeum-transfer",
  "axum",
  "base64 0.23.0",
  "blake3",
@@ -522,6 +523,28 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "athenaeum-transfer"
+version = "0.7.2"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "athenaeum-net",
+ "chrono",
+ "iroh",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ts-rs",
+ "uuid",
+ "xxhash-rust",
 ]
 
 [[package]]

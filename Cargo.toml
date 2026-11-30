@@ -6,6 +6,7 @@ members = [
     "crates/athenaeum-mcp",
     "crates/athenaeum-net",
     "crates/athenaeum-tauri",
+    "crates/athenaeum-transfer",
     "crates/athenaeum-web",
     "crates/log-mcp",
     "crates/perseus",
@@ -33,6 +34,10 @@ opt-level = 2
 
 # The transport (iroh node, wire, package format, hub client) was core code and ran at this level; it stays there.
 [profile.dev.package.athenaeum-net]
+opt-level = 2
+
+# The send engine, history store and retention were core code and ran at this level; they stay there.
+[profile.dev.package.athenaeum-transfer]
 opt-level = 2
 
 # The stacking kernel was core code and ran at this level; it stays there.

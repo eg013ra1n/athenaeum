@@ -18,7 +18,7 @@ pub mod duplicates;
 pub mod relinking;
 pub mod frames_set_metadata;
 pub mod logging;
-pub mod events;
+pub use athenaeum_transfer::events;
 pub use starloom::{geometry, resample};
 // Local-vs-network filesystem detection. Ungated (std/libc/windows-sys only):
 // `integration::read_concurrency` and `collab::storage::sweep`'s network-

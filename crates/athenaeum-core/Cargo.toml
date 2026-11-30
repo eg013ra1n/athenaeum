@@ -42,6 +42,8 @@ starloom = { path = "../../starloom", default-features = false, features = ["ts"
 athenaeum-fits = { path = "../athenaeum-fits", features = ["ts"] }
 # The personal-sync transport (iroh node, wire, package format, hub client, pairing): core re-exports it at the old paths.
 athenaeum-net = { path = "../athenaeum-net", features = ["collab", "keychain", "ts"] }
+# The send engine, history store, retention and the app-wide `ProgressEmitter` trait: core re-exports them at the old paths.
+athenaeum-transfer = { path = "../athenaeum-transfer", features = ["ts"] }
 sha2 = "0.11"
 zip = { version = "8", default-features = false, features = ["deflate", "time"] }
 # TLS backend is selected EXPLICITLY. reqwest 0.13 changed `default-tls` to
@@ -178,7 +180,7 @@ solver = ["dep:solvemyastro", "starloom/stack"]
 # zero numeric effect, never in default (fast-measurement S2b-1).
 lm-counters = ["render", "rustafits/lm-counters"]
 # Test doubles and test-only transports for this crate's and dependants' tests (`LoopbackTransport`, `IrohTransport`); never in default.
-test-support = ["starloom/test-support", "athenaeum-net/test-support"]
+test-support = ["starloom/test-support", "athenaeum-net/test-support", "athenaeum-transfer/test-support"]
 
 [[example]]
 name = "band_profile"

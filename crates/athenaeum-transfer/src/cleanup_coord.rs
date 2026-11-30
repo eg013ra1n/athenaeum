@@ -201,7 +201,7 @@ fn maybe_clean(dir: &Path, state: &mut PackageState) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::package::MANIFEST_FILENAME;
+    use athenaeum_net::package::MANIFEST_FILENAME;
     use std::path::PathBuf;
 
     /// Build a package-dir-shaped tempdir: the manifest that cleanup must keep,

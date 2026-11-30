@@ -63,7 +63,7 @@ fn build_package(
 /// Local copy of `engine_tests::spawn_receiver` without its counters (private to its own
 /// module, so this file needs its own). Spawn a reactive receiver on `endpoint`: for every `AnnounceReceived`, fetch
 /// into a fresh dir and (on success) ack every manifest frame as `Ingested`.
-/// Fetch faults (e.g. an injected abort) count a failure and skip the ack.
+/// Fetch faults (e.g. an injected abort) are logged and skip the ack.
 fn spawn_receiver(endpoint: Arc<LoopbackTransport>, dest_root: PathBuf) {
     tokio::spawn(async move {
         let mut events = endpoint.events().await;
@@ -93,11 +93,10 @@ fn spawn_receiver(endpoint: Arc<LoopbackTransport>, dest_root: PathBuf) {
                         .collect();
                     let _ = endpoint.ack(from, &announce.package_id, receipts).await;
                 }
-                Err(_) => {}
+                Err(e) => tracing::debug!(error = %e, "test receiver fetch failed"),
             }
         }
     });
-
 }
 
 /// Poll `pred` every 10ms until true, panicking after `timeout`.
