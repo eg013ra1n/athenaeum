@@ -8,7 +8,6 @@ publish = false
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
 chrono = { version = "0.4", features = ["serde"] }
 anyhow = "1"
 quick-xml = "0.41"
@@ -18,10 +17,13 @@ tracing = "0.1"
 ts-rs = { version = "12", features = ["chrono-impl", "no-serde-warnings"], optional = true }
 
 [features]
-# ts-rs derives on `Frame`, `ImageType`, `FileFormat` (the TypeScript types the app generates); never in default.
+# ts-rs derives on `Frame`, `ImageType`, `FileFormat`, `HeaderField`, `FieldRule`, `HeaderFallbackConfig` (the TypeScript
+# types the app generates); never in default.
 ts = ["dep:ts-rs"]
 
 [dev-dependencies]
+# The header-rule tests (de)serialize rule documents.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 # `write_xisf_f32` / `Card` build the XISF files the header tests read.
 starloom = { path = "../../starloom", default-features = false }
 tempfile = "3"
