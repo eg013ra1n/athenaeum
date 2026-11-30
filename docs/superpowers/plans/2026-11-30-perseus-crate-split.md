@@ -23,7 +23,7 @@
 - ts-rs derives in moved code become `#[cfg_attr(feature = "ts", derive(ts_rs::TS))]` (and `#[cfg_attr(feature = "ts", ts(...))]` for `#[ts]` attributes), as starloom does (`starloom/src/calibration_library/params.rs:20`).
 - Logging: `tracing` only, messages and fields unchanged. Every category in `crates/athenaeum-core/src/logging/config.rs` that names a moved module lists the new spelling beside the old one ("both spellings ride the switch", `config.rs:42`).
 - Every test passes on macOS, Linux and Windows; no bare path compared with log text; test file names use letters, digits, `_` and `-` only.
-- Work happens in a worktree at `~/.athenaeum-acc/wt-perseus-crate-split` on branch `refactor/perseus-crate-split`, registered in `~/.athenaeum-acc/REGISTRY.tsv`; cargo runs with `CARGO_TARGET_DIR=/Volumes/BigMac/Users/astrobureau/Documents/Projects/athenaeum/target-agent`. The ledger lives in the main checkout at `.superpowers/sdd/2026-11-30-perseus-crate-split/` (git-ignored). `<base>` below is the commit the worktree is cut from (recorded in the ledger). One implementer at a time (16 GB Mac). The worktree is removed with `git worktree remove --force` only; never `git submodule deinit` inside it.
+- Work happens in a worktree at `.claude/worktrees/perseus-crate-split` on branch `refactor/perseus-crate-split`, registered in `~/.athenaeum-acc/REGISTRY.tsv`; cargo runs with `CARGO_TARGET_DIR=/Volumes/BigMac/Users/astrobureau/Documents/Projects/athenaeum/target-agent`. The ledger lives in the main checkout at `.superpowers/sdd/2026-11-30-perseus-crate-split/` (git-ignored). `<base>` below is the commit the worktree is cut from (recorded in the ledger). One implementer at a time (16 GB Mac). The worktree is removed with `git worktree remove --force` only; never `git submodule deinit` inside it.
 - Every crate-creating task (1, 3, 6) also updates `docker/Dockerfile`: the manifest `COPY`, the stub `src/lib.rs` in the dependency-cache `RUN`, the source `COPY`, and the `touch` line, exactly as `crates/athenaeum-core` has them there.
 - Log targets: moved code's events are targeted by their new module path — `athenaeum_net::sharing::…`, `athenaeum_net::package::…`, `athenaeum_net::account::…`, `athenaeum_net::pairing`, `athenaeum_fits::…`, and (flat layout) `athenaeum_transfer::engine`, `athenaeum_transfer::store`, … (no `::sync::`). Tests that filter captured events by target prefix move to the new prefix (sites named in Tasks 3 and 6).
 - Commits carry the session's attribution trailers; the author stays `eg013ra1n`. Nothing is pushed without the owner's word.
@@ -51,12 +51,12 @@ Expected: the list of overlapping files per branch, written to the ledger. An ov
 
 - [ ] **Step 2: Create the worktree from `main` (which carries this plan) and init submodules**
 
-Run: `git worktree add ~/.athenaeum-acc/wt-perseus-crate-split -b refactor/perseus-crate-split main && git -C ~/.athenaeum-acc/wt-perseus-crate-split submodule update --init`
+Run: `git worktree add .claude/worktrees/perseus-crate-split -b refactor/perseus-crate-split main && git -C .claude/worktrees/perseus-crate-split submodule update --init`
 Expected: worktree on the new branch; `rustafits`, `starloom`, `solvemyastro` checked out; `<base>` = that commit, written to the ledger.
 
 - [ ] **Step 3: Register it**
 
-Append: `~/.athenaeum-acc/wt-perseus-crate-split	job	claude	2026-11-30	<planned end + 7 d>	Perseus crate split worktree (plan 2026-11-30-perseus-crate-split)`
+Append: `~/Documents/Projects/athenaeum/.claude/worktrees/perseus-crate-split	job	claude	2026-11-30	<planned end + 7 d>	Perseus crate split worktree (plan 2026-11-30-perseus-crate-split)`
 
 - [ ] **Step 4: Record the baseline in `baseline.md`**
 
