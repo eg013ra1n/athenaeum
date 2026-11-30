@@ -1,8 +1,8 @@
 //! Capture-directory watcher with write-stability debounce.
 //!
-//! # Why not reuse `athenaeum_core::monitor`
+//! # Why not reuse the app's catalog monitor
 //!
-//! Core's `monitor` module is **not** reusable here on two counts, both checked
+//! The app's `monitor` module (in `athenaeum-core`) is **not** reusable here on two counts, both checked
 //! against the source:
 //!
 //! 1. It is catalog-coupled: `MonitorService::run_loop` takes a

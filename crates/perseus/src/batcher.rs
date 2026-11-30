@@ -70,8 +70,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use athenaeum_core::sharing::types::PackageLayout;
-use athenaeum_core::sync::{SharedPackageCleanup, SyncEngineHandle};
+use athenaeum_net::sharing::types::PackageLayout;
+use athenaeum_transfer::{SharedPackageCleanup, SyncEngineHandle};
 use chrono::{DateTime, Local};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -1200,11 +1200,11 @@ mod tests {
     use super::*;
     use crate::test_support::toml_path;
 
-    use athenaeum_core::fits_writer::keywords::{FrameKind, HeaderBuilder};
-    use athenaeum_core::fits_writer::write_fits_f32;
-    use athenaeum_core::sharing::loopback::LoopbackNetwork;
-    use athenaeum_core::sync::store::{StandaloneSyncStore, SyncStore};
-    use athenaeum_core::sync::SyncEngine;
+    use crate::fixture_cards::light_fixture_cards;
+    use starloom::fits_writer::write_fits_f32;
+    use athenaeum_net::sharing::loopback::LoopbackNetwork;
+    use athenaeum_transfer::store::{StandaloneSyncStore, SyncStore};
+    use athenaeum_transfer::SyncEngine;
     use chrono::TimeZone;
     use std::path::Path;
 
@@ -1315,15 +1315,9 @@ mod tests {
         panic!("condition never became true");
     }
 
-    /// Write a minimal, parseable single-frame FITS via core's writer.
+    /// Write a minimal, parseable single-frame FITS via starloom's writer.
     fn write_fixture_fits(path: &Path, object: &str) {
-        let cards = HeaderBuilder::new(FrameKind::Light)
-            .object(object)
-            .exptime(60.0)
-            .filter("Ha")
-            .instrume("TestCam")
-            .build()
-            .expect("build header");
+        let cards = light_fixture_cards(object, 60.0);
         let data = vec![0.0f32; 8 * 8];
         write_fits_f32(path, 8, 8, 1, &data, &cards).expect("write fixture fits");
     }

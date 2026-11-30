@@ -230,7 +230,7 @@ pub fn apply_targets_edit(config_path: &Path, targets: &[String]) -> Result<Conf
 ///
 /// A blank name **removes** the `device_name` key entirely so registration falls
 /// back to the machine-hostname default
-/// ([`athenaeum_core::account::default_device_name`]) — clearing the field in the
+/// ([`athenaeum_net::account::default_device_name`]) — clearing the field in the
 /// UI means "use the hostname", never "register as the empty string". A non-blank
 /// name is written trimmed. Applied live (no engine restart needed — the name
 /// only affects hub registration); the web route additionally best-effort renames
@@ -382,7 +382,7 @@ fn canonical_schedule_times(times: &[String]) -> Vec<String> {
 /// comments/layout ([`toml_edit`]), then re-parse + validate the whole file and
 /// atomically replace it. Returns the freshly re-validated [`Config`] so the
 /// caller can apply the new rate to the running node
-/// ([`SharedIrohNode::set_upload_limit`](athenaeum_core::sharing::iroh::node::SharedIrohNode::set_upload_limit))
+/// ([`SharedIrohNode::set_upload_limit`](athenaeum_net::sharing::iroh::node::SharedIrohNode::set_upload_limit))
 /// — this edit applies live, no engine restart.
 ///
 /// `mbps` is in decimal MB/s; `0` means unlimited and is written explicitly (the

@@ -45,7 +45,7 @@
 //! re-captured file sitting in the batcher reads `Queued` while its live seen
 //! linkage still points at the package that confirmed last week, which is the
 //! candidacy that will delete it. [`retention_fate`] is derived from the
-//! evaluator (`athenaeum_core::sync::retention`), never from the chip; see its
+//! evaluator (`athenaeum_transfer::retention`), never from the chip; see its
 //! docs for the resolutions that follow from that.
 //!
 //! Its anchor comes from the **live seen linkage**
@@ -75,8 +75,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use athenaeum_core::sharing::types::NodeId;
-use athenaeum_core::sync::{OutboundRow, OutboundState, RetentionPolicy};
+use athenaeum_net::sharing::types::NodeId;
+use athenaeum_transfer::{OutboundRow, OutboundState, RetentionPolicy};
 use chrono::{DateTime, Utc};
 
 use crate::batch_store::BatchStore;
@@ -227,7 +227,7 @@ pub(super) fn newest_by_target(
 /// # This mirrors the evaluator, not the card copy
 ///
 /// Every arm below was derived by reading
-/// [`evaluate_and_apply`](athenaeum_core::sync::evaluate_and_apply), because a
+/// [`evaluate_and_apply`](athenaeum_transfer::evaluate_and_apply), because a
 /// fate line that disagrees with the evaluator is worse than no line at all.
 /// `policy` is deliberately the **core** [`RetentionPolicy`] — the carrying enum
 /// `RetentionConfig::to_core_policy` produces and the retention task passes
@@ -337,7 +337,7 @@ pub fn retention_fate(
 /// **Deliberately not [`newest_by_target`]'s collapse.** That map keeps one row
 /// per `(package_ref, peer)` by max id, which is the right lens for a *status*
 /// chip. The evaluator instead reads
-/// [`confirmed()`](athenaeum_core::sync::store::SyncStore::confirmed) — every
+/// [`confirmed()`](athenaeum_transfer::store::SyncStore::confirmed) — every
 /// row whose state is `Confirmed`, with no per-target collapse — and applies its
 /// age test per row, so a package is a candidate as soon as its EARLIEST confirm
 /// ages out. Taking the min here reproduces that. In a stale read window holding
@@ -581,7 +581,7 @@ mod tests {
 
     use std::path::PathBuf;
 
-    use athenaeum_core::sync::{OutboundRow, OutboundState, CANCELLED_BY_RECEIVER_DETAIL};
+    use athenaeum_transfer::{OutboundRow, OutboundState, CANCELLED_BY_RECEIVER_DETAIL};
 
     use crate::batch_store::BatchStore;
     use crate::seen::SeenStore;
@@ -701,7 +701,7 @@ mod tests {
             wire_package_id: None,
             display_name: None,
             generation: 1,
-            layout: athenaeum_core::sharing::types::PackageLayout::Batch,
+            layout: athenaeum_net::sharing::types::PackageLayout::Batch,
         }
     }
 
@@ -1175,7 +1175,7 @@ mod tests {
     // copy. Where the spec's prose and the evaluator disagree, the evaluator
     // wins and the test says so.
 
-    use athenaeum_core::sync::RetentionPolicy as CorePolicy;
+    use athenaeum_transfer::RetentionPolicy as CorePolicy;
     use chrono::{DateTime, Utc};
 
     fn at(ts: &str) -> DateTime<Utc> {

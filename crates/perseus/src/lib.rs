@@ -2,9 +2,9 @@
 //!
 //! Perseus watches an astrophotography **capture directory**, waits for each new
 //! FITS/XISF sub-exposure to finish writing (write-stability debounce), wraps it
-//! in a portable [`athenaeum_core::package`], and hands it to the
-//! [`athenaeum_core::sync`] engine to deliver to a paired primary over the
-//! [`athenaeum_core::sharing::iroh`] transport. No catalog, no UI — a systemd /
+//! in a portable [`athenaeum_net::package`], and hands it to the
+//! [`athenaeum_transfer`] send engine to deliver to a paired primary over the
+//! [`athenaeum_net::sharing::iroh`] transport. No catalog, no UI — a systemd /
 //! launchd service on the capture machine.
 //!
 //! The crate is a library + binary: the library exposes the agent internals so
@@ -65,6 +65,8 @@ pub mod run;
 pub mod schedule;
 pub mod seen;
 pub mod supervisor;
+#[cfg(test)]
+mod fixture_cards;
 #[cfg(test)]
 mod test_support;
 #[cfg(feature = "tray")]

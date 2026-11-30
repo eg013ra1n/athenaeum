@@ -190,6 +190,8 @@ check:headless-core:
   # No cache — see the comment in build:windows for why this pipeline has none.
   script:
     - cargo check -p athenaeum-core --no-default-features
+    # Perseus builds on athenaeum-fits/-net/-transfer only, and no shipped graph switches a test-support feature on.
+    - bash .gitlab/ci/scripts/check_perseus_tree.sh
 
 # --- Shared macOS signing/notarization setup (hidden template job) ---
 # Single source of truth for the Developer ID signing dance: before_script

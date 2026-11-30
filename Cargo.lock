@@ -5217,7 +5217,9 @@ name = "perseus"
 version = "0.7.2"
 dependencies = [
  "anyhow",
- "athenaeum-core",
+ "athenaeum-fits",
+ "athenaeum-net",
+ "athenaeum-transfer",
  "auto-launch",
  "axum",
  "chrono",
@@ -5233,6 +5235,7 @@ dependencies = [
  "rustafits",
  "serde",
  "serde_json",
+ "starloom",
  "tao",
  "tempfile",
  "tokio",

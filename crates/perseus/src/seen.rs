@@ -17,10 +17,10 @@
 //! because a re-sent duplicate is harmless (the receiver dedupes by
 //! uuid-then-content-hash) while a silent skip is not recoverable.
 //!
-//! # Why a separate table, not part of `athenaeum-core`'s sync schema
+//! # Why a separate table, not part of `athenaeum-transfer`'s sync schema
 //!
 //! `perseus_seen` is Perseus-only bookkeeping — it has no meaning to the
-//! primary or to `athenaeum-core`'s sync engine, so it does not belong in
+//! primary or to `athenaeum-transfer`'s sync engine, so it does not belong in
 //! `sync::store`'s DDL. It lives in the **same** `<data_dir>/perseus.db` file
 //! via its own [`rusqlite::Connection`], which is safe because that file is
 //! opened in WAL mode (multiple connections to one WAL database, even from
@@ -98,7 +98,7 @@ pub struct SeenStore {
 
 impl SeenStore {
     /// Open (creating if absent) the seen store at `path`, sharing pragmas with
-    /// [`athenaeum_core::sync::store::StandaloneSyncStore`] so both connections
+    /// [`athenaeum_transfer::store::StandaloneSyncStore`] so both connections
     /// to the same file cooperate under WAL.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();

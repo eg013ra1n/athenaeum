@@ -411,7 +411,7 @@ async function refreshStatus() {
 //
 // The `keep_days` wording deliberately does NOT say "after every target
 // confirmed" (the spec's draft phrasing). The evaluator
-// (`athenaeum_core::sync::retention`) draws candidates from `store.confirmed()`
+// (`athenaeum_transfer::retention`) draws candidates from `store.confirmed()`
 // — EVERY confirmed row, tested for age individually — so a fan-out package is
 // a candidate as soon as its EARLIEST confirmation ages out, without waiting for
 // the slowest target. Saying "every target" would promise a delay the code does

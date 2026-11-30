@@ -35,10 +35,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use athenaeum_core::package::{self, read_manifest, ManifestRecord, MANIFEST_FILENAME};
-use athenaeum_core::sharing::types::{AnnounceFileEntry, PackageLayout};
-use athenaeum_core::sync::store::{StandaloneSyncStore, SyncStore};
-use athenaeum_core::sync::{
+use athenaeum_net::package::{self, read_manifest, ManifestRecord, MANIFEST_FILENAME};
+use athenaeum_net::sharing::types::{AnnounceFileEntry, PackageLayout};
+use athenaeum_transfer::store::{StandaloneSyncStore, SyncStore};
+use athenaeum_transfer::{
     OutboundFileRow, OutboundFileState, OutboundRow, OutboundState, SharedPackageCleanup,
     SyncEngineHandle, CANCELLED_BY_RECEIVER_DETAIL,
 };
@@ -494,7 +494,7 @@ pub async fn resend_in_place(
         .reset_outbound_for_resend(row.id, &new_wire_id)
         .with_context(|| format!("reset outbound {} for resend", row.id))?;
     if let Err(error) = store.append_sync_event(
-        athenaeum_core::sync::Direction::Sent,
+        athenaeum_transfer::Direction::Sent,
         &row.id.to_string(),
         "resend",
         None,
@@ -796,13 +796,13 @@ pub async fn send_batch_to_target(
         )
     };
     let _ = store.append_sync_event(
-        athenaeum_core::sync::Direction::Sent,
+        athenaeum_transfer::Direction::Sent,
         &row.id.to_string(),
         "resend",
         Some(&old_detail),
     );
     let _ = store.append_sync_event(
-        athenaeum_core::sync::Direction::Sent,
+        athenaeum_transfer::Direction::Sent,
         &new_id.to_string(),
         "resend",
         Some(&new_detail),
@@ -893,7 +893,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use crate::test_support::toml_path;
-    use athenaeum_core::package::{write_package, PayloadKind, MANIFEST_VERSION};
+    use athenaeum_net::package::{write_package, PayloadKind, MANIFEST_VERSION};
 
     /// A config whose `capture_dirs` are exactly `dirs` (created on disk) and
     /// whose `data_dir` is a sibling temp dir.
@@ -1142,9 +1142,9 @@ mod tests {
 
     // ── the declined-transfer divert ──────────────────────────────────────────
 
-    use athenaeum_core::sharing::loopback::LoopbackNetwork;
-    use athenaeum_core::sharing::SharingTransport;
-    use athenaeum_core::sync::{PackageCleanupSink, SyncEngine};
+    use athenaeum_net::sharing::loopback::LoopbackNetwork;
+    use athenaeum_net::sharing::SharingTransport;
+    use athenaeum_transfer::{PackageCleanupSink, SyncEngine};
     use std::sync::Arc;
 
     const PEER: [u8; 32] = [0xAB; 32];
@@ -1210,7 +1210,7 @@ mod tests {
 
         let transport: Arc<dyn SharingTransport> = Arc::new(LoopbackNetwork::new().endpoint());
         let engine = SyncEngine::spawn(
-            Arc::clone(&store) as Arc<dyn athenaeum_core::sync::store::SyncStore>,
+            Arc::clone(&store) as Arc<dyn athenaeum_transfer::store::SyncStore>,
             transport,
             PEER,
         );
@@ -1491,7 +1491,7 @@ mod tests {
         let spawn = |peer: [u8; 32]| {
             let transport: Arc<dyn SharingTransport> = Arc::new(LoopbackNetwork::new().endpoint());
             SyncEngine::spawn(
-                Arc::clone(&store) as Arc<dyn athenaeum_core::sync::store::SyncStore>,
+                Arc::clone(&store) as Arc<dyn athenaeum_transfer::store::SyncStore>,
                 transport,
                 peer,
             )

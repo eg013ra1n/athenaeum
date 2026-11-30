@@ -37,11 +37,14 @@ preview = ["dep:rustafits"]
 tray = ["dep:tray-icon", "dep:tao", "dep:open", "dep:auto-launch"]
 
 [dependencies]
-# Headless dependency on the shared library: default-features = false omits the
-# `render` (rustafits) and `solver` (solvemyastro) native-heavy features. Perseus
-# needs only the ungated modules: sharing (iroh transport + loopback), package,
-# sync, fits_parser, fits_writer, models.
-athenaeum-core = { path = "../athenaeum-core", default-features = false }
+# The shared code Perseus builds on, in three layered crates (none of them `athenaeum-core`, which carries the catalog,
+# the MCP server, stacking and the rest of the app): `athenaeum-fits` (the FITS/XISF header reader), `athenaeum-net`
+# (the iroh node, the sharing transport, the package format, the hub client and pairing) and `athenaeum-transfer` (the
+# send engine, the history store, retention). No features: Perseus needs none of the app's TypeScript derives, the
+# collab layer or the keychain, and must never enable a crate's `test-support`.
+athenaeum-fits = { path = "../athenaeum-fits" }
+athenaeum-net = { path = "../athenaeum-net" }
+athenaeum-transfer = { path = "../athenaeum-transfer" }
 # FITS/XISF → auto-stretched 8-bit RGB for the library preview (feature
 # `preview`). A DIRECT path dep on the submodule rather than athenaeum-core's
 # `render` feature: `render` also switches on analysis/integration/flat-analysis,
@@ -81,17 +84,17 @@ axum = "0.8"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 tracing-appender = "0.2"
 # perseus_seen: Perseus's own store-aware dedup table, opened as a second
-# connection into the SAME `<data_dir>/perseus.db` file athenaeum-core's
+# connection into the SAME `<data_dir>/perseus.db` file athenaeum-transfer's
 # StandaloneSyncStore uses (safe: WAL mode, an explicitly supported SQLite
 # pattern for multiple connections to one file). Version pinned to match
-# athenaeum-core's rusqlite so cargo unifies the dependency.
+# athenaeum-transfer's rusqlite so cargo unifies the dependency.
 rusqlite = { version = "0.40", features = ["bundled"] }
 # Timestamp formatting for perseus_seen.enqueued_at; version matches
-# athenaeum-core's chrono so cargo unifies the dependency.
+# the workspace's chrono so cargo unifies the dependency.
 chrono = "0.4"
 # iroh types named directly at the transport-wiring seam (run.rs): RelayMode for
 # IrohTransport::new, EndpointTicket to derive the peer NodeId from the pairing
-# ticket. Pinned to the exact versions athenaeum-core uses so cargo unifies them.
+# ticket. Pinned to the exact versions athenaeum-net uses so cargo unifies them.
 iroh = "=1.2.0"
 iroh-tickets = "=1.0.0"
 # Tray mode (feature `tray`, off by default). Versions pinned to the workspace
@@ -115,8 +118,14 @@ windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32
 
 [dev-dependencies]
 tempfile = "3"
-# The loopback / legacy-iroh test transports exist only behind core's `test-support` feature; dev-only so `cargo build -p perseus` never compiles them.
-athenaeum-core = { path = "../athenaeum-core", default-features = false, features = ["test-support"] }
+# The loopback / legacy-iroh test transports exist only behind `test-support` on the net and transfer crates; dev-only
+# so `cargo build -p perseus` never compiles them (`.gitlab/ci/scripts/check_perseus_tree.sh` fails the build if a shipped graph
+# switches the feature on).
+athenaeum-net = { path = "../athenaeum-net", features = ["test-support"] }
+athenaeum-transfer = { path = "../athenaeum-transfer", features = ["test-support"] }
+# The test fixtures' FITS writer (`write_fits_f32`); the header cards come from `src/fixture_cards.rs`. Dev-only: the
+# agent itself never writes a FITS file.
+starloom = { path = "../../starloom", default-features = false }
 # DST arms of the scheduler math (schedule.rs, 0.5.1 T12): a REAL IANA zone
 # (America/New_York) so the spring-forward gap and fall-back fold are the ones the
 # tz database defines, not ones a hand-rolled fake TimeZone invented. Dev-only —
