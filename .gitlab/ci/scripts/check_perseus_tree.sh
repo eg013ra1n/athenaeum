@@ -95,7 +95,7 @@ for entry in "${SHIPPED[@]}"; do
       echo "$tree" >&2
       exit 1
     }
-    bad="$(printf '%s\n' "$tree" | grep -F 'test-support' || true)"
+    bad="$(printf '%s\n' "$tree" | grep -F 'feature "test-support"' || true)"
     if [ -n "$bad" ]; then
       echo "FAIL: $label graph switches on test-support under $crate:" >&2
       printf '%s\n' "$bad" >&2

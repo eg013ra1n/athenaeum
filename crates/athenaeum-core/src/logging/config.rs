@@ -310,12 +310,23 @@ mod tests {
         for (module, targets) in MODULE_TARGETS.iter() {
             for t in targets.iter() {
                 for (old, new) in MOVED {
-                    let Some(rest) = t.strip_prefix(old) else { continue };
-                    let partner = format!("{new}{rest}");
-                    assert!(
-                        targets.contains(&partner.as_str()),
-                        "{t} in module {module} has no {partner} beside it"
-                    );
+                    if let Some(rest) = t.strip_prefix(old) {
+                        let partner = format!("{new}{rest}");
+                        assert!(
+                            targets.contains(&partner.as_str()),
+                            "{t} in module {module} has no {partner} beside it"
+                        );
+                    } else if old.strip_prefix(t).is_some_and(|rest| rest.starts_with("::")) {
+                        // The entry is an ancestor of a moved path (a future `athenaeum_core::sync`): it covers
+                        // the moved module's old events, so the new spelling (or an ancestor of it) must be there.
+                        let covered = targets.iter().any(|n| {
+                            new == *n || new.strip_prefix(n).is_some_and(|rest| rest.starts_with("::"))
+                        });
+                        assert!(
+                            covered,
+                            "{t} in module {module} covers moved {old} but no {new} (or ancestor) is beside it"
+                        );
+                    }
                 }
             }
         }

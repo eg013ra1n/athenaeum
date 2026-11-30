@@ -80,6 +80,7 @@ pub fn noop_fetch_sink() -> FetchSink {
 /// caller that discards every event changes nothing about the transfer.
 ///
 /// [`Failed`]: ProviderEvent::Failed
+#[cfg(feature = "collab")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProviderEvent {
     /// The downloader is about to ask this provider for one child request.
@@ -103,10 +104,12 @@ pub enum ProviderEvent {
 /// **This stream is advisory.** Drive UI and journal lines from it, never a
 /// correctness decision: a provider's byte counters are the ground truth about
 /// who served what, and the transfer's own `Result` is the outcome.
+#[cfg(feature = "collab")]
 pub type ProviderTelemetrySink = Arc<dyn Fn(ProviderEvent) + Send + Sync>;
 
 /// A [`ProviderTelemetrySink`] that discards every event — for call sites that
 /// do not surface per-provider detail.
+#[cfg(feature = "collab")]
 pub fn noop_provider_telemetry() -> ProviderTelemetrySink {
     Arc::new(|_| {})
 }

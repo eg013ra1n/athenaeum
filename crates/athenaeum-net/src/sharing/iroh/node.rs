@@ -75,8 +75,10 @@ use crate::sharing::health::TransportHealth;
 use super::pacer::UploadPacer;
 use super::proto::{self, Msg, OfferEntry};
 use super::telemetry::{peer_conn_path, TransportCounters};
+#[cfg(feature = "collab")]
+use super::connect_gate_admits;
 use super::{
-    blobs, build_router, connect_gate_admits, hex32, spawn_conn_path_diagnostics,
+    blobs, build_router, hex32, spawn_conn_path_diagnostics,
     ConnectGate, Delivery, EventSink, PresenceHook, ServeFileResolver, ServeRootResolver,
     SharedConnectGate, SharedPresenceHook, SharedResponder, CONTROL_SEND_TIMEOUT, EVENT_CHANNEL_CAPACITY,
     GC_INTERVAL, MAX_CONTROL_BYTES, ONLINE_TIMEOUT, SYNC_ALPN,
@@ -1504,10 +1506,6 @@ impl SharedIrohNode {
         Arc::clone(&self.exchange_meter)
     }
 
-    /// I11 (plan P16): close every accepted collab connection whose remote
-    /// the connect gate no longer admits; returns how many were closed. The
-    /// gate reads membership live, so call this right after a membership
-    /// snapshot refresh.
     /// The mounted collab store's GC handle (the GC-lifetime test).
     #[cfg(test)]
     #[cfg(feature = "collab")]
@@ -1522,10 +1520,15 @@ impl SharedIrohNode {
     /// The connect-gate predicate for `node` (absent gate ⇒ admit): the
     /// collab pool's I11 sweep closes outbound connections to every node
     /// this no longer admits (Task 15).
+    #[cfg(feature = "collab")]
     pub fn admits(&self, node: &NodeId) -> bool {
         connect_gate_admits(&self.connect_gate, node)
     }
 
+    /// I11 (plan P16): close every accepted collab connection whose remote
+    /// the connect gate no longer admits; returns how many were closed. The
+    /// gate reads membership live, so call this right after a membership
+    /// snapshot refresh.
     #[cfg(feature = "collab")]
     pub fn close_collab_connections_not_admitted(&self) -> usize {
         self.collab_conns.close_not_admitted(&self.connect_gate)
@@ -4194,8 +4197,8 @@ mod tests {
     }
 
     /// Total bytes of every regular file under `dir` (D3 T2 store-growth
-    /// oracle; also reused by the sibling `collab_store_tests` module, hence
-    /// `pub(super)`).
+    /// oracle), used by the sibling `collab_store_tests` module only, hence
+    /// `pub(super)`.
     #[cfg(feature = "collab")]
     pub(super) fn dir_size(dir: &Path) -> u64 {
         walkdir::WalkDir::new(dir)

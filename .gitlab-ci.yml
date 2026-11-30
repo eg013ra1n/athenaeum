@@ -162,12 +162,16 @@ build:linux:
     expire_in: 30 days
 
 # --- Headless core guard ---
-# Perseus (the headless sync agent) depends on athenaeum-core with
-# `default-features = false`, omitting the rustafits/solvemyastro submodules.
-# This job guards that the core library keeps compiling without them, and it
-# deliberately installs NO native build tools.
+# Two guards in one job. First, athenaeum-core keeps compiling without the
+# rustafits/solvemyastro submodules (`--no-default-features`). Second,
+# check_perseus_tree.sh holds Perseus (the headless sync agent) to the
+# athenaeum-fits/-net/-transfer graph: no athenaeum-core and none of the heavy
+# crates behind it, no shipped `test-support` feature in any shipped graph, and
+# the two features Perseus used to get through core (regex-syntax's unicode
+# classes, flate2's zlib-rs) still on. The job deliberately installs NO native
+# build tools.
 #
-# That second half was a dead letter for a while: the old `jpeg-encode` helper
+# The no-native-tools part was a dead letter for a while: the old `jpeg-encode` helper
 # crate was an UNCONDITIONAL dep of athenaeum-core, so while it bound the C
 # libjpeg-turbo this job did need cmake/nasm and only passed because the linux
 # runner host happened to have them. jpeg-encode is gone entirely now — JPEG
@@ -190,7 +194,8 @@ check:headless-core:
   # No cache — see the comment in build:windows for why this pipeline has none.
   script:
     - cargo check -p athenaeum-core --no-default-features
-    # Perseus builds on athenaeum-fits/-net/-transfer only, and no shipped graph switches a test-support feature on.
+    # Perseus builds on athenaeum-fits/-net/-transfer only, keeps the two restored features, and no shipped graph
+    # switches a test-support feature on.
     - bash .gitlab/ci/scripts/check_perseus_tree.sh
 
 # --- Shared macOS signing/notarization setup (hidden template job) ---

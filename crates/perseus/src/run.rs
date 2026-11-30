@@ -904,7 +904,7 @@ impl Agent {
             None
         };
         // One engine per target, all over the single shared store. The engine's
-        // crash-resume is peer-scoped (core `sync::engine`), so N engines on one
+        // crash-resume is peer-scoped (`athenaeum_transfer::engine`), so N engines on one
         // store re-drive only their own outbound rows.
         let engines: Vec<TargetEngine> = transports
             .into_iter()

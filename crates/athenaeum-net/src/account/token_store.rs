@@ -30,8 +30,9 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 
 /// Whether this build carries the OS keychain path: the `keychain` feature on macOS or Windows. Everywhere else
-/// the token lives in its 0600 file. The desktop host asserts it is `true` on its own platforms, so a manifest
-/// that drops the feature fails a test instead of silently moving the hub token into a file.
+/// the token lives in its 0600 file. athenaeum-core's test `desktop_builds_keep_the_os_keychain` asserts it is `true`
+/// on macOS and Windows, so a manifest that drops the feature fails a test instead of silently moving the hub token
+/// into a file.
 pub const KEYCHAIN_COMPILED: bool =
     cfg!(all(feature = "keychain", any(target_os = "macos", target_os = "windows")));
 

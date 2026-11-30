@@ -24,9 +24,10 @@ docker run --rm --platform linux/arm64 \
   # 404 stub and the Library tab has no images. Nothing extra is installed in
   # this container: the whole perseus graph — renderer included — is pure Rust
   # now that rustafits encodes JPEG via libjpeg-turbo-rs instead of the C
-  # libjpeg-turbo (the old jpeg-encode helper crate is gone; athenaeum-core
-  # carries no JPEG encoder outside the render feature). While turbojpeg-sys
-  # was still in Cargo.lock this container would have needed cmake + nasm.
+  # libjpeg-turbo (the old jpeg-encode helper crate is gone; the only JPEG
+  # encoder in the graph is rustafits, behind the `preview` feature). While
+  # turbojpeg-sys was still in Cargo.lock this container would have needed
+  # cmake + nasm.
   cargo deb --variant headless --no-default-features --features preview -- -p perseus
   cd /work
   tar czf target/debian/perseus-'"$VERSION"'-linux-arm64.tar.gz -C target/release perseus
