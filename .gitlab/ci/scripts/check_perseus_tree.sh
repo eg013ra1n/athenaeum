@@ -10,7 +10,7 @@
 #    server, the desktop shell) may switch it on; only dev-dependencies and core's own `test-support` do.
 #
 # 3. Two features Perseus used to get through athenaeum-core are named in its own manifest and must stay on in both
-#    variants' no-dev graph: `regex-syntax` `unicode` (the umbrella; an `ATHENAEUM_LOG` field-value regex with `\d`
+#    variants' normal graph: `regex-syntax` `unicode` (the umbrella; an `ATHENAEUM_LOG` field-value regex with `\d`
 #    fails to compile without its perl class) and `flate2` `zlib-rs` (the backend of compressed-FITS previews, which
 #    both packaged variants build; the default is miniz_oxide).
 #
@@ -60,18 +60,18 @@ for entry in "${PERSEUS_VARIANTS[@]}"; do
     status=1
   fi
 
-  # The features Perseus must keep on: `-e no-dev,features -i <crate>` prints a `feature "x"` line per enabled feature.
+  # The features Perseus must keep on: `-e normal,features -i <crate>` prints a `feature "x"` line per enabled feature.
   for want in 'regex-syntax|unicode' 'flate2|zlib-rs'; do
     crate="${want%%|*}"
     feature="${want#*|}"
     # shellcheck disable=SC2086
-    tree="$(cargo tree -p perseus -e no-dev,features --target all -i "$crate" --prefix none $flags 2>&1)" || {
+    tree="$(cargo tree -p perseus -e normal,features --target all -i "$crate" --prefix none $flags 2>&1)" || {
       echo "check_perseus_tree: cargo tree -i $crate failed for perseus ($label):" >&2
       echo "$tree" >&2
       exit 1
     }
     if ! grep -qF "$crate feature \"$feature\"" <<<"$tree"; then
-      echo "FAIL: perseus ($label) no-dev graph lacks $crate feature \"$feature\" (it used to come through athenaeum-core)" >&2
+      echo "FAIL: perseus ($label) normal graph lacks $crate feature \"$feature\" (it used to come through athenaeum-core)" >&2
       status=1
     fi
   done

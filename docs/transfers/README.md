@@ -17,6 +17,8 @@ The transport and the send side live in their own crates so Perseus builds witho
 | `athenaeum-core` | the receiver, ingest, `CatalogSyncStore`, `CatalogDedupResponder`, the sender runtime, the status display, `api::sync*`, collab logic, header-rule storage and Apply, `calibrated_light` | — |
 | `perseus` | the capture agent; depends on the three crates above, never on core (guard `.gitlab/ci/scripts/check_perseus_tree.sh`) | — |
 
+Local gates: `cargo test -p athenaeum-core` no longer runs the 517 moved tests (net 271, transfer 130, fits 116); `cargo test --workspace` is the full run, and `athenaeum-net`'s 78 collab tests need `cargo test -p athenaeum-net --features collab,test-support`.
+
 Log targets of the moved code are `athenaeum_net::{sharing,package,account,pairing}…`, `athenaeum_transfer::{engine,store,retention,…}` (flat, no `::sync::`) and `athenaeum_fits::…`; logs from older builds say `athenaeum_core::…` (`docs/logging/README.md`).
 
 - **Row = TRANSFER, attempt = counter.** `sync_outbound`: one row per transfer; Resend RESETS the same row (`generation`+1, fresh per-attempt `wire_package_id`, files→pending) — never mints rows. `sync_inbound`: one row per `(peer, batch_uuid)`; a new attempt's announce upserts it. `generation` is the user-facing "attempt N" (the `attempts` column also counts announce-retries — never display it). Receiver-cancelled transfers are FINAL: a resend gets an all-cancelled ack (receipt re-key), no fetch.

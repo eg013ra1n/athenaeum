@@ -256,6 +256,7 @@ What differs from the tables above. The approved sections are left as written.
 | `test_gc` (blob stores never collect unless armed) | Runs under `cfg(any(test, feature = "test-support"))`. No shipped graph can enable `test-support`; `check_perseus_tree.sh` is the tripwire. |
 | `iroh` in `athenaeum-transfer` | Depends on `iroh =1.2.0` directly (`AddrRefresher` names `EndpointAddr`), the same pin as net. |
 | `HistoryRow` doc links | Its two intra-doc links stay verbatim, under an `allow(rustdoc::broken_intra_doc_links)`: ts-rs copies them into `models.ts`. Turning them into code spans is deferred (open-items). |
-| `regex-syntax`, `flate2` | Perseus re-declares `regex-syntax` (`unicode-perl`) and `flate2` (`zlib-rs`) in its own manifest, to keep what it used to get through core; the guard checks both. |
+| `regex-syntax`, `flate2` | Perseus re-declares `regex-syntax` (the `unicode` umbrella, i.e. its default features, not `unicode-perl`) and `flate2` (`zlib-rs`) in its own manifest, to keep what it used to get through core; the guard checks both. |
+| `athenaeum/collab-blobs/1` ALPN | Without `collab` the Perseus node no longer registers it (`sharing/iroh/mod.rs` ~630-634, `node.rs` ~1329), so a peer dialling that ALPN fails the handshake instead of being accepted and closed with `collab store not mounted`. No Athenaeum peer dials a Perseus on that ALPN. |
 | `unseed_project` | Stays ungated by the `collab` feature. |
 | Version files | The three new crates track the release version: `scripts/release/bump.sh` and `check_versions.sh` list ten files now (was seven), and the fixture tree of `run_tests.sh` has the three crates. |

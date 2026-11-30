@@ -194,6 +194,8 @@ check:headless-core:
   # No cache — see the comment in build:windows for why this pipeline has none.
   script:
     - cargo check -p athenaeum-core --no-default-features
+    # Perseus's own feature set (athenaeum-net and -transfer without collab), which `cargo test --workspace` unifies away.
+    - cargo check -p perseus --no-default-features --features preview
     # Perseus builds on athenaeum-fits/-net/-transfer only, keeps the two restored features, and no shipped graph
     # switches a test-support feature on.
     - bash .gitlab/ci/scripts/check_perseus_tree.sh
@@ -398,10 +400,10 @@ test:windows:
 # rustafits is in the graph in every one of those: perseus takes a DIRECT
 # optional dep on the submodule behind its own `preview` feature (on by default,
 # and passed explicitly in the headless build). That is separate from
-# athenaeum-core's `render` feature — `athenaeum-core = { default-features =
-# false }` drops both of core's gated deps, i.e. the `render` (rustafits image
-# pipeline) and `solver` (solvemyastro) modules, none of which a capture node
-# uses.
+# athenaeum-core's `render` feature: Perseus does not depend on athenaeum-core at
+# all (it builds on athenaeum-fits, -net and -transfer; check_perseus_tree.sh
+# holds that), so the `render` (rustafits image pipeline) and `solver`
+# (solvemyastro) modules, none of which a capture node uses, are not in its graph.
 #
 # No C toolchain in any variant since the JPEG encoder went pure-Rust, which is
 # what lets these jobs and the arm64 container build with only the Rust

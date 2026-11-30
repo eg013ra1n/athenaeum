@@ -50,8 +50,9 @@ npm run dev:web            # Vite frontend, VITE_TARGET=web
 cargo run -p athenaeum-web # Axum server locally
 
 # Tests
-cargo test --workspace     # All Rust crates
-cargo test -p athenaeum-core
+cargo test --workspace     # All Rust crates (the full run)
+cargo test -p athenaeum-core  # core only: the 517 tests moved to athenaeum-net/-transfer/-fits are not in it
+# athenaeum-net's 78 collab tests need: cargo test -p athenaeum-net --features collab,test-support
 ```
 
 DB lives in OS app-data dir for desktop; `/data` (or `$ATHENAEUM_DB_PATH`) in Docker. Schema in `crates/athenaeum-core/src/db/schema.rs`.
