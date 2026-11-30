@@ -2550,6 +2550,18 @@ None open.
   clients of one server process: SSE events go to every tab and there is no per-tab lock. Two tabs have not been tried
   together yet.
 
+- **`fix/xisf-escapes` needs a rebase onto the crate split** (2026-11-30). Its one WIP commit (561a3e02, +43 lines) edits
+  `crates/athenaeum-core/src/fits_parser/mod.rs` and `stored_header.rs`, which now live in
+  `crates/athenaeum-fits/src/fits_parser/`. Rename detection should carry it; if not, the 43 lines port by hand.
+- **A timing flake in the receiver tests.** `sync::receiver::tests::sweep_returned_staging_removes_a_folder_that_comes_back`
+  (`receiver.rs`) failed once in a full core run on 2026-11-30 and passed 8 of 8 alone: a thread recreates the folder after
+  a 50 ms sleep and the sweep must still be watching, which a loaded machine can miss. The test and the code it checks
+  were not touched by the crate split. Fix the test's timing (or make the sweep's window explicit), not the sweep.
+- **`database is locked` at the first start of a brand-new catalog** (seen once, 2026-11-30, `athenaeum-web` on an empty
+  `ATHENAEUM_DB_PATH` during the crate-split smoke): one `r2d2` ERROR at startup, after which the server initialised and
+  worked normally. Not checked against a build before the split (the split did not touch the pool or the schema init
+  order). Likely the class the planned single write queue removes; confirm it on `main` before acting.
+
 ### Planned for later (big work; owner, 2026-10-31)
 - **One write queue for the database** (DB audit D2/M8). Today any thread may write. Two writers wait up to 5 s for each
   other (`busy_timeout`), and past that the result is "database is locked"; the `reconcile_frame_set_nights` errors during
@@ -2564,6 +2576,10 @@ None open.
   connection per stage and returns it between stages, as master builds already do.
 
 ### Deferred
+- **`HistoryRow`'s two doc links** (`crates/athenaeum-transfer/src/models.rs`, fields `project` and `package_id`) still
+  point at core-only items and carry `allow(rustdoc::broken_intra_doc_links)`, because ts-rs copies the doc text into
+  `src/types/models.ts` and the crate split kept the generated TypeScript byte-identical. Turning them into code spans
+  needs a comment-only `models.ts` regeneration; do it with the next change that regenerates the types anyway.
 - **Header fingerprint as the transfer-dedup Offer key** (hash-cleanup follow-up, 2026-08-28, NOT started). The content
   index exists only to give the RECEIVER a cheap "do I have this?" key; the sender computes its sampling hash from the
   staged copy. `fits_header.header_fingerprint` is already fully populated there at zero I/O.
