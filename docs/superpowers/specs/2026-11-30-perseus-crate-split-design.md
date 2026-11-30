@@ -122,13 +122,14 @@ Paths are relative to `crates/athenaeum-core/src/`. "Split" means the file's con
 | `collab/live/meter.rs`: `ExchangeMeter` | net, feature `collab` | Core re-exports. |
 | `collab/storage/sweep.rs`: `Stamp` only | net, feature `collab` | The sweep stays in core. |
 | `settings` constants the node reads (`COLLAB_MAX_UPLOAD_STREAMS`, `COLLAB_UPLOAD_STREAMS_RANGE`) | net, feature `collab` | Core's settings re-export them. |
-| `logging::expect_blob_gc_exit` call in the node | inverted | Net must not call core's logging. The builder picks the inversion (a hook set at bind, or a marker core's layer recognises); the logged output must not change. |
+| `logging::expect_blob_gc_exit` call in the node | inverted | Net must not call core's logging: the counter and `expect_blob_gc_exit` move into net, core's `ExpectedGcExit` layer reads net's counter. What the layer swallows does not change; its `blob store gc closing` debug line takes the new target like every moved event. |
 
 ### `athenaeum-transfer`
 
 | From | To | Notes |
 | ---- | ---- | ---- |
-| `sync/engine.rs`, `sync/engine_tests.rs` | transfer | The engine's progress goes through a sink trait defined in transfer; core adapts its `ProgressEmitter`. Event names and JSON payloads unchanged (the frontend listens to them). |
+| `sync/engine.rs`, `sync/engine_tests.rs` | transfer | Event names and JSON payloads unchanged (the frontend listens to them). Engine tests that use the app's sender runtime or `CatalogSyncStore` stay in core. |
+| `events.rs` (`ProgressEmitter`, `emit_event`, `NullEmitter`; 23 lines) | transfer | Moves whole; core re-exports it as `crate::events`, so every emitter in the app and the engine share one trait and payloads stay identical by construction (plan review, 2026-11-30: replaces an adapter between two traits). |
 | `sync/store.rs` | split | DDL, column migrations, shared SQL helpers, the `SyncStore` trait and `StandaloneSyncStore` → transfer. `CatalogSyncStore` (its `db::find_files_by_content_hashes` / `db::bank_strong_hash` calls) → core. If a trait method names a catalog type, that method leaves the trait for `CatalogSyncStore`, or the type moves down. |
 | `sync/models.rs` | transfer | Outbound and history rows. |
 | `sync/retention.rs`, `sync/retention_tests.rs`, `sync/cleanup_coord.rs` | transfer | |
@@ -229,12 +230,14 @@ paths, the crate map, the `test-support` paragraph), `docs/catalog/README.md` (w
    both spellings, as with starloom.
 9. **starloom may appear in Perseus's dev-dependencies** (its FITS writer for test fixtures), never in its normal
    ones; `athenaeum-core` appears in neither.
+10. **The app-wide `ProgressEmitter` trait lives in `athenaeum-transfer`** (`events.rs` moves whole; core re-exports
+    it), instead of a second sink trait plus an adapter. One trait, identical payloads, no glue code; the cost is that
+    the scanner's and the archive's progress trait is defined in a crate named "transfer".
 
 ## Left to the builder
 
 - The order of the moves (a sensible one: fits first, then break the cycles in place inside core, then move net, then
   transfer, then switch Perseus, then guards and docs), as long as every step is green.
-- How the engine's progress sink and the GC-exit logging hook are shaped, within "nothing observable changes".
 - Where `diagnostics::ConnectClass` lands.
 - Which `models.rs` items beyond `Frame`, `ImageType`, `FileFormat` must move with them.
 - How tests that straddle a boundary are split.
