@@ -82,6 +82,12 @@ tracing = "0.1"
 # crate uses so cargo unifies the dependency.
 axum = "0.8"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+# Neither is used directly. Both used to arrive through athenaeum-core and are kept so Perseus's behaviour does not
+# change: `regex-syntax` with its default (unicode) features keeps `ATHENAEUM_LOG` field-value regexes with `\d`, `\w`,
+# `\s` and case folding working in the `EnvFilter` (run.rs, `init_logging`); `flate2` with `zlib-rs` keeps that backend
+# (not miniz_oxide) for compressed-FITS previews.
+regex-syntax = "0.8"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 tracing-appender = "0.2"
 # perseus_seen: Perseus's own store-aware dedup table, opened as a second
 # connection into the SAME `<data_dir>/perseus.db` file athenaeum-transfer's

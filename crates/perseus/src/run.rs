@@ -2107,6 +2107,30 @@ pub fn init_logging(log_dir: &Path) -> Result<LogGuard> {
 }
 
 #[cfg(test)]
+mod log_filter_tests {
+    use tracing_subscriber::EnvFilter;
+
+    /// `ATHENAEUM_LOG` is parsed by `EnvFilter::try_from_env` in [`init_logging`], i.e. by `EnvFilter::try_new` on
+    /// the variable's value. A field-value regex with a Unicode class (`\d`) only compiles when `regex-syntax` has
+    /// its `unicode` features on; without them the directive is rejected and Perseus would fall back to the default
+    /// filter. Those features used to arrive through athenaeum-core, so `crates/perseus/Cargo.toml` names them.
+    ///
+    /// Under `cargo test` the dev-dependency `wiremock` (via `regex`) switches the same features on, so this test
+    /// cannot go red on its own; the shipped graph is held by `.gitlab/ci/scripts/check_perseus_tree.sh`, and this
+    /// test pins the behaviour a future change of the logging stack must keep.
+    #[test]
+    fn log_filter_accepts_a_unicode_class_regex() {
+        let filter = EnvFilter::try_new(r"perseus[{peer=\d+}]=debug")
+            .expect("a digit-class field-value regex must parse (regex-syntax unicode features)");
+        let shown = filter.to_string();
+        assert!(
+            shown.contains(r"peer=\d+") && shown.contains("debug"),
+            "the directive must be kept, got {shown:?}"
+        );
+    }
+}
+
+#[cfg(test)]
 mod rel_path_tests {
     use super::*;
 
