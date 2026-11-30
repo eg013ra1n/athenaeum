@@ -2,7 +2,7 @@
 // Shared business logic for desktop (Tauri) and web (Axum) frontends
 
 pub mod models;
-pub mod coordinates;
+pub use athenaeum_fits::coordinates;
 pub mod paths;
 pub mod fingerprint;
 pub mod calibration;

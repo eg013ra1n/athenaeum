@@ -17,6 +17,7 @@ WORKDIR /build
 # Copy workspace manifests first for layer caching
 COPY Cargo.toml Cargo.lock ./
 COPY crates/athenaeum-core/Cargo.toml crates/athenaeum-core/Cargo.toml
+COPY crates/athenaeum-fits/Cargo.toml crates/athenaeum-fits/Cargo.toml
 COPY starloom/Cargo.toml starloom/Cargo.toml
 COPY crates/athenaeum-web/Cargo.toml crates/athenaeum-web/Cargo.toml
 
@@ -35,6 +36,7 @@ COPY solvemyastro/ solvemyastro/
 # Create dummy lib/main to cache dependency compilation. starloom's explicit [[bin]] and [[test]] targets (its manifest
 # names them) need stub files too: Cargo refuses a manifest whose named target path is missing.
 RUN mkdir -p crates/athenaeum-core/src && echo "pub fn _dummy() {}" > crates/athenaeum-core/src/lib.rs \
+    && mkdir -p crates/athenaeum-fits/src && echo "pub fn _dummy() {}" > crates/athenaeum-fits/src/lib.rs \
     && mkdir -p starloom/src && echo "pub fn _dummy() {}" > starloom/src/lib.rs \
     && mkdir -p starloom/src/bin && echo 'fn main() {}' > starloom/src/bin/starloom.rs \
     && mkdir -p starloom/tests && touch starloom/tests/pipeline_e2e.rs starloom/tests/cli_e2e.rs starloom/tests/pipeline_pool.rs \
@@ -77,6 +79,7 @@ RUN cargo build --release --package athenaeum-web 2>/dev/null || true
 
 # Copy real source and build
 COPY crates/athenaeum-core/ crates/athenaeum-core/
+COPY crates/athenaeum-fits/ crates/athenaeum-fits/
 COPY starloom/ starloom/
 COPY crates/athenaeum-web/ crates/athenaeum-web/
 
@@ -87,7 +90,7 @@ COPY crates/athenaeum-web/ crates/athenaeum-web/
 COPY RELEASE_NOTES.md ./
 
 # Touch source files to invalidate the dummy build cache
-RUN touch starloom/src/lib.rs crates/athenaeum-core/src/lib.rs crates/athenaeum-web/src/main.rs
+RUN touch starloom/src/lib.rs crates/athenaeum-core/src/lib.rs crates/athenaeum-fits/src/lib.rs crates/athenaeum-web/src/main.rs
 
 RUN cargo build --release --package athenaeum-web
 

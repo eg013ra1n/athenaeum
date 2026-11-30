@@ -222,7 +222,7 @@ mod tests {
         end[..3].copy_from_slice(b"END");
         block.extend_from_slice(&end);
 
-        let header = FitsHeader::parse_header(&block).expect("header parses");
+        let header = FitsHeader::from_bytes(&block).expect("header parses");
         let value = header.get_str("ATH_CDRK").expect("ATH_CDRK present");
         let keys: HashMap<String, String> = [
             ("CALSTAT".to_string(), "BDF".to_string()),
@@ -264,7 +264,7 @@ mod tests {
         end[..3].copy_from_slice(b"END");
         block.extend_from_slice(&end);
 
-        let header = FitsHeader::parse_header(&block).expect("header parses");
+        let header = FitsHeader::from_bytes(&block).expect("header parses");
         let keys: HashMap<String, String> = ["CALSTAT", "ATH_CSRC", "ATH_CSRN"]
             .into_iter()
             .filter_map(|k| header.get_str(k).map(|v| (k.to_string(), v)))

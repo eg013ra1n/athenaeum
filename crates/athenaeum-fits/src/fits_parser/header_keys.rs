@@ -19,7 +19,8 @@ use crate::models::FileFormat;
 use std::collections::HashMap;
 
 /// First line of the XISF keyword dump `xisf_header_text` writes: title, rule and a blank line.
-pub(crate) const XISF_DUMP_BANNER: &str = "XISF FITS Keywords:\n==================\n\n";
+#[doc(hidden)]
+pub const XISF_DUMP_BANNER: &str = "XISF FITS Keywords:\n==================\n\n";
 
 /// A header keyword as the rules and the readers compare it: trimmed and upper-cased, so a user
 /// keyword matches a HIERARCH name whatever its case (inner spaces kept). `None` when the result

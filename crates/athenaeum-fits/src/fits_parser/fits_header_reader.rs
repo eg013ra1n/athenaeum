@@ -187,7 +187,8 @@ impl FitsHeader {
 
     /// Parse header from raw bytes: the header blocks of a FITS file through the END card
     /// (the zip header pass hands over exactly that). Same parser as `from_path`.
-    pub(crate) fn from_bytes(data: &[u8]) -> Result<Self> {
+    #[doc(hidden)]
+    pub fn from_bytes(data: &[u8]) -> Result<Self> {
         let mut cursor = std::io::Cursor::new(data);
         Self::parse_from_reader(&mut cursor)
     }

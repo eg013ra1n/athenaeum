@@ -386,6 +386,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "athenaeum-core",
+ "athenaeum-fits",
  "axum",
  "base64 0.23.0",
  "blake3",
@@ -434,6 +435,21 @@ dependencies = [
  "wiremock",
  "xxhash-rust",
  "zip 8.6.0",
+]
+
+[[package]]
+name = "athenaeum-fits"
+version = "0.7.2"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "starloom",
+ "tempfile",
+ "tracing",
+ "ts-rs",
 ]
 
 [[package]]

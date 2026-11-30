@@ -38,6 +38,8 @@ rustafits = { path = "../../rustafits", default-features = false, features = ["s
 solvemyastro = { path = "../../solvemyastro", optional = true }
 # The stacking kernel. Base layer and `ts` always; `render` / `solver` add its `engine` / `stack` layers.
 starloom = { path = "../../starloom", default-features = false, features = ["ts"] }
+# The catalog's header reader (fits_parser, header_fallbacks rules, coordinates, Frame): core re-exports it at the old paths.
+athenaeum-fits = { path = "../athenaeum-fits", features = ["ts"] }
 sha2 = "0.11"
 zip = { version = "8", default-features = false, features = ["deflate", "time"] }
 # TLS backend is selected EXPLICITLY. reqwest 0.13 changed `default-tls` to

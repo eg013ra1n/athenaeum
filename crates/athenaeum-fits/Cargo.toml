@@ -1,0 +1,27 @@
+[package]
+name = "athenaeum-fits"
+version = "0.7.2"
+description = "Athenaeum FITS/XISF header reader: a header read into a catalog frame by the catalog's keyword rules"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+chrono = { version = "0.4", features = ["serde"] }
+anyhow = "1"
+quick-xml = "0.41"
+tracing = "0.1"
+# no-serde-warnings: ts-rs cannot parse type-irrelevant serde attrs and warns on every build; the generated-output
+# diff in athenaeum-core's tests/ts_contract.rs is the real guard.
+ts-rs = { version = "12", features = ["chrono-impl", "no-serde-warnings"], optional = true }
+
+[features]
+# ts-rs derives on `Frame`, `ImageType`, `FileFormat` (the TypeScript types the app generates); never in default.
+ts = ["dep:ts-rs"]
+
+[dev-dependencies]
+# `write_xisf_f32` / `Card` build the XISF files the header tests read.
+starloom = { path = "../../starloom", default-features = false }
+tempfile = "3"

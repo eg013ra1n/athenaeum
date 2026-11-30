@@ -301,7 +301,7 @@ mod tests {
     /// container too instead of resting on three unrelated details.
     #[test]
     fn an_xisf_masters_stored_header_surfaces_ath_stk() {
-        use crate::fits_writer::{write_xisf_f32, Card, CardValue};
+        use starloom::fits_writer::{write_xisf_f32, Card, CardValue};
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("master.xisf");
