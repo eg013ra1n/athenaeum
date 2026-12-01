@@ -381,7 +381,7 @@ dependencies = [
 
 [[package]]
 name = "athenaeum-core"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "athenaeum-fits"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "anyhow",
  "chrono",
@@ -450,7 +450,7 @@ dependencies = [
 
 [[package]]
 name = "athenaeum-mcp"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "athenaeum-core",
  "dirs",
@@ -464,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "athenaeum-net"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -498,7 +498,7 @@ dependencies = [
 
 [[package]]
 name = "athenaeum-tauri"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "athenaeum-core",
  "base64 0.23.0",
@@ -522,7 +522,7 @@ dependencies = [
 
 [[package]]
 name = "athenaeum-transfer"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -544,7 +544,7 @@ dependencies = [
 
 [[package]]
 name = "athenaeum-web"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "athenaeum-core",
  "axum",
@@ -5209,7 +5209,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "perseus"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "anyhow",
  "athenaeum-fits",

@@ -1,6 +1,6 @@
 [package]
 name = "athenaeum-fits"
-version = "0.7.2"
+version = "0.7.3"
 description = "Athenaeum FITS/XISF header reader: a header read into a catalog frame by the catalog's keyword rules"
 edition = "2021"
 license = "Apache-2.0"

@@ -1,6 +1,6 @@
 [package]
 name = "athenaeum-net"
-version = "0.7.2"
+version = "0.7.3"
 description = "Athenaeum personal-sync transport: the iroh node, the wire, the package format, the hub client and pairing"
 edition = "2021"
 license = "Apache-2.0"

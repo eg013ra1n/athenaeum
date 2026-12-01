@@ -1,6 +1,6 @@
 [package]
 name = "athenaeum-transfer"
-version = "0.7.2"
+version = "0.7.3"
 description = "Athenaeum personal-sync sender: the send engine, the history store, retention and the progress events"
 edition = "2021"
 license = "Apache-2.0"
