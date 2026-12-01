@@ -131,16 +131,10 @@ pub fn recheck_missing_files(
 
         // Remove files that now exist
         if !found_file_ids.is_empty() {
-            let placeholders: Vec<String> = found_file_ids.iter().map(|_| "?".to_string()).collect();
-            let placeholders_str = placeholders.join(",");
-            let delete_sql = format!(
-                "DELETE FROM missing_files WHERE id IN ({})",
-                placeholders_str
-            );
-            conn.execute(
-                &delete_sql,
-                rusqlite::params_from_iter(found_file_ids.iter()),
-            )
+            // Chunks of MAX_BIND_PARAMS (issue #29); no transaction, as before.
+            crate::db::exec_in_chunks(&conn, &found_file_ids, |list| {
+                format!("DELETE FROM missing_files WHERE id IN ({list})")
+            })
             .map_err(|e| ApiError::Internal(e.to_string()))?;
         }
 
@@ -318,6 +312,53 @@ mod tests {
         assert_eq!(still_missing[0].file_id, 2);
         assert_eq!(still_missing[0].status, "missing");
         assert_ne!(still_missing[0].last_checked_at, "2025-01-02T00:00:00Z");
+    }
+
+    /// Issue #29: a remount brings back more files than one statement may bind. With the bound-parameter
+    /// limit lowered to 999, 1 100 files back on disk are dropped from `missing_files` (the DELETE runs in
+    /// chunks) and the 3 still absent stay.
+    #[test]
+    fn recheck_deletes_more_found_files_than_the_variable_limit() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::new_for_tests_with_lowered_variable_limit(tmp.path().join("catalog.db"));
+        let dir = tmp.path().join("lib");
+        std::fs::create_dir(&dir).unwrap();
+        {
+            let conn = ctx.db.get().unwrap().conn();
+            conn.execute("INSERT INTO scan_roots (id, path) VALUES (1, ?1)", [dir.to_str().unwrap()])
+                .unwrap();
+            let tx = conn.unchecked_transaction().unwrap();
+            for i in 0..1_103 {
+                let name = format!("f{i}.fits");
+                let path = dir.join(&name);
+                if i < 1_100 {
+                    std::fs::write(&path, b"x").unwrap();
+                }
+                tx.execute(
+                    "INSERT INTO files (path, filename, size, modified_at, format)
+                     VALUES (?1, ?2, 1, '2025-01-01T00:00:00Z', 'FITS')",
+                    rusqlite::params![path.to_str().unwrap(), name],
+                )
+                .unwrap();
+                let file_id = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT INTO missing_files (file_id, scan_root_id, detected_at, last_checked_at)
+                     VALUES (?1, 1, '2025-01-02T00:00:00Z', '2025-01-02T00:00:00Z')",
+                    [file_id],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+
+        let still_missing = recheck_missing_files(&ctx, 1).expect("recheck");
+
+        assert_eq!(still_missing.len(), 3, "only the three absent files stay");
+        let conn = ctx.db.get().unwrap().conn();
+        let left: i64 = conn
+            .query_row("SELECT COUNT(*) FROM missing_files", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(left, 3);
     }
 
     /// Ignore and unignore flip the status of the row; the purge of an empty

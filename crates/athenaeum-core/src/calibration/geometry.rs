@@ -325,14 +325,14 @@ pub fn geometry_for_frames(conn: &Connection, frame_ids: &[i64]) -> rusqlite::Re
     let Some(&lowest) = frame_ids.iter().min() else {
         return Ok(Geometry::default());
     };
-    let placeholders = vec!["?"; frame_ids.len()].join(",");
+    // The whole group binds as ONE JSON parameter (issue #29): a calibration
+    // group can hold more frames than SQLite binds, and MIN/MAX over the list
+    // keep the SQL's own meaning that way.
     let (w_min, w_max, h_min, h_max): (Option<i32>, Option<i32>, Option<i32>, Option<i32>) = conn
         .query_row(
-        &format!(
-            "SELECT MIN(naxis1), MAX(naxis1), MIN(naxis2), MAX(naxis2)
-                 FROM frames WHERE id IN ({placeholders})"
-        ),
-        rusqlite::params_from_iter(frame_ids.iter()),
+        "SELECT MIN(naxis1), MAX(naxis1), MIN(naxis2), MAX(naxis2)
+             FROM frames WHERE id IN (SELECT value FROM json_each(?1))",
+        [crate::db::json_list(frame_ids)],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     )?;
     let (size, mixed) = size_from_aggregate(w_min, w_max, h_min, h_max);
@@ -1006,5 +1006,30 @@ mod tests {
             ]),
             "Calibration at another sub-frame origin — dark set #1518 is 6384×4258 @ 0,0, 151 lights are 6384×4258 @ 1584,1064; flat set #558 is 6384×4258 @ 1584,1064, its bias #7 is 6384×4258 @ 0,0"
         );
+    }
+
+    /// Issue #29: a raw calibration group larger than one statement may bind. The group's size is read with
+    /// MIN/MAX over the whole list (one JSON parameter): a different frame size in each half is `mixed`, and
+    /// an all-agreeing group gives its size and the lowest frame id's origin.
+    #[test]
+    fn geometry_for_frames_reads_a_group_larger_than_the_variable_limit() {
+        let conn = db();
+        crate::db::test_support::lower_variable_limit(&conn);
+        let ids: Vec<i64> = crate::db::test_support::seed_frames(&conn, "/g/", 1_500)
+            .iter()
+            .map(|f| f.1)
+            .collect();
+        conn.execute("UPDATE frames SET naxis1 = 100, naxis2 = 80", []).unwrap();
+
+        let agreed = geometry_for_frames(&conn, &ids).unwrap();
+        assert_eq!(agreed.size, Some((100, 80)));
+        assert!(!agreed.mixed);
+
+        // One frame of another size, in the second chunk of 900.
+        conn.execute("UPDATE frames SET naxis1 = 120 WHERE id = ?1", [ids[1_400]])
+            .unwrap();
+        let mixed = geometry_for_frames(&conn, &ids).unwrap();
+        assert!(mixed.mixed, "a frame of another size in the second chunk makes the group mixed");
+        assert_eq!(mixed.origin, None);
     }
 }

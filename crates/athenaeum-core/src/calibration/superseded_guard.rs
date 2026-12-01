@@ -31,22 +31,23 @@ pub fn superseding_master_for_frames(
     if frame_ids.is_empty() {
         return Ok(None);
     }
-    let placeholders: String = frame_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
     // COUNT(DISTINCT csf.frame_id), not COUNT(*): a frame could sit in two
     // superseded sets sharing one master, and an inflated count would both skew
     // the most-covering tie-break and underflow `uncovered` below.
-    let sql = format!(
-        "SELECT cs.superseded_by_set_id, COUNT(DISTINCT csf.frame_id)
+    //
+    // The group binds as ONE JSON parameter (issue #29): the group can hold
+    // more frames than SQLite binds, and GROUP BY + COUNT(DISTINCT) + ORDER BY
+    // + LIMIT would not survive a chunked merge by themselves.
+    let sql = "SELECT cs.superseded_by_set_id, COUNT(DISTINCT csf.frame_id)
            FROM calibration_set_frames csf
            JOIN calibration_set cs ON cs.id = csf.set_id
-          WHERE csf.frame_id IN ({placeholders})
+          WHERE csf.frame_id IN (SELECT value FROM json_each(?1))
             AND cs.superseded_by_set_id IS NOT NULL
           GROUP BY cs.superseded_by_set_id
           ORDER BY COUNT(DISTINCT csf.frame_id) DESC, cs.superseded_by_set_id ASC
-          LIMIT 1"
-    );
+          LIMIT 1";
     let found: Option<(i64, i64)> = conn
-        .query_row(&sql, rusqlite::params_from_iter(frame_ids.iter()), |r| {
+        .query_row(sql, [crate::db::json_list(frame_ids)], |r| {
             Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
         })
         .optional()?;
@@ -204,5 +205,42 @@ mod tests {
         );
         assert_eq!(tie.covered, 1);
     }
-}
 
+    /// Issue #29: a raw group larger than one statement may bind. The connection's limit is lowered to 999;
+    /// 1 500 frames, two masters whose raw sets each span both halves of the group. GROUP BY, COUNT(DISTINCT),
+    /// ORDER BY and LIMIT 1 are the SQL's own over the whole list: master 31 covers 800 distinct frames
+    /// (one of them in two of its raw sets), master 32 covers 700, so 31 wins with `covered` = 800.
+    #[test]
+    fn picks_the_master_covering_most_frames_of_a_group_larger_than_the_variable_limit() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::schema::init_db(&conn).unwrap();
+        crate::db::test_support::lower_variable_limit(&conn);
+        insert_set(&conn, 21, "Dark", 0);
+        insert_set(&conn, 22, "Dark", 0);
+        insert_set(&conn, 23, "Dark", 0);
+        insert_set(&conn, 31, "MasterDark", 1);
+        insert_set(&conn, 32, "MasterDark", 1);
+        supersede(&conn, 21, 31);
+        supersede(&conn, 22, 31);
+        supersede(&conn, 23, 32);
+        let ids: Vec<i64> = (1..=1_500).collect();
+        for &id in &ids {
+            insert_frame(&conn, id);
+        }
+        // Master 31: frames 1..=400 and 1_101..=1_500 (two raw sets); master 32: 401..=1_100.
+        for id in 1..=400 {
+            link(&conn, 21, id);
+        }
+        for id in 1_101..=1_500 {
+            link(&conn, 22, id);
+        }
+        link(&conn, 22, 1); // frame 1 is in two raw sets of the same master: counted once
+        for id in 401..=1_100 {
+            link(&conn, 23, id);
+        }
+
+        let hit = superseding_master_for_frames(&conn, &ids).unwrap().unwrap();
+        assert_eq!(hit.master_set_id, 31);
+        assert_eq!(hit.covered, 800);
+    }
+}

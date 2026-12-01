@@ -2088,6 +2088,16 @@ pub fn inbound_file_counts(
     grouped_file_counts(conn, "sync_inbound_files", "inbound_id", ids)
 }
 
+/// Max bind parameters per statement for an `IN (…)` list whose length comes from
+/// DATA (transfer ids), not from a constant.
+///
+/// SQLite's `SQLITE_MAX_VARIABLE_NUMBER` is 32766 in the bundled amalgamation
+/// (999 in older builds); 900 stays under both. Over the limit a statement does
+/// not merely run slowly, it fails to PREPARE with "too many SQL variables"
+/// (GitHub issue #29). The same value and reason as `athenaeum-core`'s
+/// `db::MAX_BIND_PARAMS`; this crate does not depend on core, so it keeps its own.
+const MAX_BIND_PARAMS: usize = 900;
+
 /// Shared implementation for [`outbound_file_counts`] / [`inbound_file_counts`]:
 /// one `GROUP BY` over the parent-id `IN (…)` set. `COALESCE(outcome,'')` keeps
 /// the `rejected%` predicate boolean (a NULL `outcome` must not poison the
@@ -2112,59 +2122,68 @@ fn grouped_file_counts(
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let placeholders = (1..=ids.len())
-        .map(|i| format!("?{i}"))
-        .collect::<Vec<_>>()
-        .join(",");
-    let sql = format!(
-        "SELECT {id_col}, \
-                COUNT(*), \
-                SUM(CASE WHEN state = 'failed' OR COALESCE(outcome,'') LIKE 'rejected%' \
-                         THEN 1 ELSE 0 END), \
-                SUM(CASE WHEN (state = 'done' OR state = 'uploaded' OR state = 'fetched') \
-                          AND NOT (state = 'failed' OR COALESCE(outcome,'') LIKE 'rejected%') \
-                         THEN 1 ELSE 0 END), \
-                SUM(CASE WHEN COALESCE(outcome,'') = 'duplicate' THEN 1 ELSE 0 END), \
-                SUM(CASE WHEN COALESCE(outcome,'') = 'duplicate' THEN byte_size ELSE 0 END), \
-                SUM(byte_size) \
-         FROM {table} WHERE {id_col} IN ({placeholders}) GROUP BY {id_col}"
-    );
-    let mut stmt = conn.prepare(&sql).context("prepare grouped_file_counts")?;
-    let rows = stmt
-        .query_map(params_from_iter(ids.iter()), |r| {
-            let id: i64 = r.get(0)?;
-            let total: i64 = r.get(1)?;
-            let failed: i64 = r.get(2)?;
-            let done: i64 = r.get(3)?;
-            let duplicate: i64 = r.get(4)?;
-            let duplicate_bytes: i64 = r.get(5)?;
-            let total_bytes: i64 = r.get(6)?;
-            Ok((
-                id,
-                total,
-                done,
-                failed,
-                duplicate,
-                duplicate_bytes,
-                total_bytes,
-            ))
-        })
-        .context("query grouped_file_counts")?;
+    // Chunks of MAX_BIND_PARAMS (issue #29). Each group is one parent id, and one
+    // parent's rows all match in the chunk that holds its id, so a chunk's groups
+    // are final and the chunks only extend the map. Ids are sorted and
+    // de-duplicated first so a repeated id lands in one chunk.
+    let mut unique = ids.to_vec();
+    unique.sort_unstable();
+    unique.dedup();
     let mut map = HashMap::new();
-    for row in rows {
-        let (id, total, done, failed, duplicate, duplicate_bytes, total_bytes) =
-            row.context("row grouped_file_counts")?;
-        map.insert(
-            id,
-            TransferFileCounts {
-                total: total.max(0) as u32,
-                done: done.max(0) as u32,
-                failed: failed.max(0) as u32,
-                duplicate: duplicate.max(0) as u32,
-                duplicate_bytes: duplicate_bytes.max(0) as u64,
-                total_bytes: total_bytes.max(0) as u64,
-            },
+    for chunk in unique.chunks(MAX_BIND_PARAMS) {
+        let placeholders = (1..=chunk.len())
+            .map(|i| format!("?{i}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "SELECT {id_col}, \
+                    COUNT(*), \
+                    SUM(CASE WHEN state = 'failed' OR COALESCE(outcome,'') LIKE 'rejected%' \
+                             THEN 1 ELSE 0 END), \
+                    SUM(CASE WHEN (state = 'done' OR state = 'uploaded' OR state = 'fetched') \
+                              AND NOT (state = 'failed' OR COALESCE(outcome,'') LIKE 'rejected%') \
+                             THEN 1 ELSE 0 END), \
+                    SUM(CASE WHEN COALESCE(outcome,'') = 'duplicate' THEN 1 ELSE 0 END), \
+                    SUM(CASE WHEN COALESCE(outcome,'') = 'duplicate' THEN byte_size ELSE 0 END), \
+                    SUM(byte_size) \
+             FROM {table} WHERE {id_col} IN ({placeholders}) GROUP BY {id_col}"
         );
+        let mut stmt = conn.prepare(&sql).context("prepare grouped_file_counts")?;
+        let rows = stmt
+            .query_map(params_from_iter(chunk.iter()), |r| {
+                let id: i64 = r.get(0)?;
+                let total: i64 = r.get(1)?;
+                let failed: i64 = r.get(2)?;
+                let done: i64 = r.get(3)?;
+                let duplicate: i64 = r.get(4)?;
+                let duplicate_bytes: i64 = r.get(5)?;
+                let total_bytes: i64 = r.get(6)?;
+                Ok((
+                    id,
+                    total,
+                    done,
+                    failed,
+                    duplicate,
+                    duplicate_bytes,
+                    total_bytes,
+                ))
+            })
+            .context("query grouped_file_counts")?;
+        for row in rows {
+            let (id, total, done, failed, duplicate, duplicate_bytes, total_bytes) =
+                row.context("row grouped_file_counts")?;
+            map.insert(
+                id,
+                TransferFileCounts {
+                    total: total.max(0) as u32,
+                    done: done.max(0) as u32,
+                    failed: failed.max(0) as u32,
+                    duplicate: duplicate.max(0) as u32,
+                    duplicate_bytes: duplicate_bytes.max(0) as u64,
+                    total_bytes: total_bytes.max(0) as u64,
+                },
+            );
+        }
     }
     Ok(map)
 }
@@ -4046,6 +4065,60 @@ mod tests {
 
         // Empty id set → no query, empty map.
         assert!(outbound_file_counts(&conn, &[]).unwrap().is_empty());
+    }
+
+    /// Issue #29: the parent ids of `grouped_file_counts` run in chunks of
+    /// `MAX_BIND_PARAMS`. With the connection's bound-parameter limit lowered to 999,
+    /// 1 500 parents (more than one chunk) must come back with the counts an unchunked
+    /// statement gives, and an unchunked list must be refused (the guard bites).
+    #[test]
+    fn grouped_file_counts_chunks_parents_under_a_lowered_variable_limit() {
+        use rusqlite::limits::Limit;
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(DDL_OUTBOUND_FILES).unwrap();
+        conn.set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, 999)
+            .unwrap();
+        let tx = conn.unchecked_transaction().unwrap();
+        let parents: Vec<i64> = (1..=1_500).collect();
+        for &p in &parents {
+            // Every parent has 3 rows: one done (a duplicate), one failed, one pending.
+            for (name, state, outcome) in [
+                ("a.fits", "done", Some("duplicate")),
+                ("b.fits", "failed", None),
+                ("c.fits", "pending", None),
+            ] {
+                tx.execute(
+                    "INSERT INTO sync_outbound_files
+                       (outbound_id, rel_path, byte_size, frame_uuid, state, outcome, updated_at)
+                     VALUES (?1, ?2, 10, 'u', ?3, ?4, '2026-01-01T00:00:00Z')",
+                    rusqlite::params![p, name, state, outcome],
+                )
+                .unwrap();
+            }
+        }
+        tx.commit().unwrap();
+
+        // The guard: one statement over the whole list does not prepare.
+        let marks = (1..=parents.len())
+            .map(|i| format!("?{i}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let refused = conn.prepare(&format!(
+            "SELECT COUNT(*) FROM sync_outbound_files WHERE outbound_id IN ({marks})"
+        ));
+        assert!(refused.is_err(), "the lowered limit refuses 1 500 binds");
+
+        // A repeated id and an id with no rows ride along.
+        let mut asked = parents.clone();
+        asked.push(7);
+        asked.push(99_999);
+        let counts = outbound_file_counts(&conn, &asked).unwrap();
+        assert_eq!(counts.len(), 1_500, "every parent, once; the id with no rows is absent");
+        for &p in &parents {
+            let c = counts.get(&p).unwrap_or_else(|| panic!("parent {p} present"));
+            assert_eq!((c.total, c.done, c.failed), (3, 1, 1), "parent {p}");
+            assert_eq!((c.duplicate, c.duplicate_bytes, c.total_bytes), (1, 10, 30));
+        }
     }
 
     /// D2 §3.4: the shared predicate must make the RECEIVE side climb too. The pin

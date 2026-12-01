@@ -337,20 +337,19 @@ pub(crate) fn union_light_frames(
     if set_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let placeholders = vec!["?"; set_ids.len()].join(",");
-    let sql = format!(
-        "SELECT DISTINCT sm.frame_id, fi.filename \
+    // The set ids bind as ONE JSON parameter (issue #29): DISTINCT + ORDER BY
+    // would not survive a chunked merge by themselves.
+    let sql = "SELECT DISTINCT sm.frame_id, fi.filename \
          FROM session_members sm \
          JOIN sessions s ON s.id = sm.session_id \
          JOIN imaging_nights ino ON ino.id = s.imaging_night_id \
          JOIN frames f ON f.id = sm.frame_id \
          JOIN files fi ON fi.id = f.file_id \
-         WHERE ino.frames_set_id IN ({placeholders}) AND f.imagetyp = 'Light' \
-         ORDER BY sm.frame_id"
-    );
-    let mut stmt = conn.prepare(&sql)?;
+         WHERE ino.frames_set_id IN (SELECT value FROM json_each(?1)) AND f.imagetyp = 'Light' \
+         ORDER BY sm.frame_id";
+    let mut stmt = conn.prepare(sql)?;
     let rows = stmt
-        .query_map(rusqlite::params_from_iter(set_ids.iter()), |r| {
+        .query_map([crate::db::json_list(set_ids)], |r| {
             Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -375,18 +374,16 @@ fn frame_set_ids(
     if set_ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let placeholders = vec!["?"; set_ids.len()].join(",");
-    let sql = format!(
-        "SELECT sm.frame_id, MIN(ino.frames_set_id) \
+    // One JSON parameter (issue #29): MIN per frame is the SQL's own.
+    let sql = "SELECT sm.frame_id, MIN(ino.frames_set_id) \
          FROM session_members sm \
          JOIN sessions s ON s.id = sm.session_id \
          JOIN imaging_nights ino ON ino.id = s.imaging_night_id \
          JOIN frames f ON f.id = sm.frame_id \
-         WHERE ino.frames_set_id IN ({placeholders}) AND f.imagetyp = 'Light' \
-         GROUP BY sm.frame_id"
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(set_ids.iter()), |r| {
+         WHERE ino.frames_set_id IN (SELECT value FROM json_each(?1)) AND f.imagetyp = 'Light' \
+         GROUP BY sm.frame_id";
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map([crate::db::json_list(set_ids)], |r| {
         Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
     })?;
     let mut out = HashMap::new();
@@ -499,39 +496,47 @@ fn frame_gate_inputs(
         return Ok(Vec::new());
     }
     let ids: Vec<i64> = frames.iter().map(|(id, _)| *id).collect();
-    let placeholders = vec!["?"; ids.len()].join(",");
 
-    // plate_solves: frame_id → (pixel_scale_arcsec, crval1, crval2)
+    // plate_solves: frame_id → (pixel_scale_arcsec, crval1, crval2).
+    // Both reads below run in chunks of MAX_BIND_PARAMS (issue #29): a project
+    // gates up to the whole catalog's lights, and each fills a map keyed by
+    // frame id, so the chunks simply extend it.
     let mut solves: HashMap<i64, (f64, f64, f64)> = HashMap::new();
-    {
-        let sql = format!(
-            "SELECT frame_id, pixel_scale_arcsec, crval1, crval2 \
-             FROM plate_solves WHERE frame_id IN ({placeholders})"
-        );
-        let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(ids.iter()), |r| {
+    for (fid, scale, crval1, crval2) in crate::db::query_in_chunks(
+        conn,
+        &ids,
+        &[],
+        |list| {
+            format!(
+                "SELECT frame_id, pixel_scale_arcsec, crval1, crval2 \
+                 FROM plate_solves WHERE frame_id IN ({list})"
+            )
+        },
+        |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, f64>(1)?,
                 r.get::<_, f64>(2)?,
                 r.get::<_, f64>(3)?,
             ))
-        })?;
-        for row in rows {
-            let (fid, scale, crval1, crval2) = row?;
-            solves.insert(fid, (scale, crval1, crval2));
-        }
+        },
+    )? {
+        solves.insert(fid, (scale, crval1, crval2));
     }
 
     // frames: id → FrameRow
     let mut rows_by_id: HashMap<i64, FrameRow> = HashMap::new();
-    {
-        let sql = format!(
-            "SELECT id, ra, dec, objctra, objctdec, xpixsz, focallen, filter, uuid, instrume, bayerpat \
-             FROM frames WHERE id IN ({placeholders})"
-        );
-        let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(ids.iter()), |r| {
+    for (id, fr) in crate::db::query_in_chunks(
+        conn,
+        &ids,
+        &[],
+        |list| {
+            format!(
+                "SELECT id, ra, dec, objctra, objctdec, xpixsz, focallen, filter, uuid, instrume, bayerpat \
+                 FROM frames WHERE id IN ({list})"
+            )
+        },
+        |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 FrameRow {
@@ -547,11 +552,9 @@ fn frame_gate_inputs(
                     bayerpat: r.get(10)?,
                 },
             ))
-        })?;
-        for row in rows {
-            let (id, fr) = row?;
-            rows_by_id.insert(id, fr);
-        }
+        },
+    )? {
+        rows_by_id.insert(id, fr);
     }
 
     // The transparency of every frame: one batch read, the frozen value of a frame this project published laid over it
@@ -1241,22 +1244,21 @@ pub fn get_filter_mapping_sheet(
     let mut counts: HashMap<(String, String), i64> = HashMap::new();
     if !frames.is_empty() {
         let ids: Vec<i64> = frames.iter().map(|(id, _)| *id).collect();
-        let placeholders = vec!["?"; ids.len()].join(",");
-        let mut stmt = conn
-            .prepare(&format!(
-                "SELECT instrume, filter FROM frames WHERE id IN ({placeholders})"
-            ))
-            .map_err(|e| internal(e.into()))?;
-        let rows = stmt
-            .query_map(rusqlite::params_from_iter(ids.iter()), |r| {
+        // Chunks of MAX_BIND_PARAMS (issue #29); the counts add up across them.
+        let rows = crate::db::query_in_chunks(
+            &conn,
+            &ids,
+            &[],
+            |list| format!("SELECT instrume, filter FROM frames WHERE id IN ({list})"),
+            |r| {
                 Ok((
                     r.get::<_, Option<String>>(0)?,
                     r.get::<_, Option<String>>(1)?,
                 ))
-            })
-            .map_err(|e| internal(e.into()))?;
-        for row in rows {
-            let (i, f) = row.map_err(|e| internal(e.into()))?;
+            },
+        )
+        .map_err(|e| internal(e.into()))?;
+        for (i, f) in rows {
             *counts
                 .entry((
                     i.unwrap_or_default().trim().to_string(),
@@ -2008,19 +2010,17 @@ fn frames_set_names(
         return Ok(HashMap::new());
     }
     let ids: Vec<i64> = set_ids.iter().copied().collect();
-    let marks = vec!["?"; ids.len()].join(",");
-    let sql = format!("SELECT id, name FROM frames_set WHERE id IN ({marks})");
-    let mut stmt = conn
-        .prepare(&sql)
-        .map_err(|e| ApiError::Internal(format!("frames_set names: {e}")))?;
-    let rows = stmt
-        .query_map(rusqlite::params_from_iter(ids.iter()), |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?))
-        })
-        .map_err(|e| ApiError::Internal(format!("frames_set names: {e}")))?;
+    // Chunks of MAX_BIND_PARAMS (issue #29); each id is one row, so the maps merge.
+    let rows = crate::db::query_in_chunks(
+        conn,
+        &ids,
+        &[],
+        |list| format!("SELECT id, name FROM frames_set WHERE id IN ({list})"),
+        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?)),
+    )
+    .map_err(|e| ApiError::Internal(format!("frames_set names: {e}")))?;
     let mut out = HashMap::new();
-    for row in rows {
-        let (id, name) = row.map_err(|e| ApiError::Internal(format!("frames_set names: {e}")))?;
+    for (id, name) in rows {
         if let Some(name) = name {
             out.insert(id, name);
         }
@@ -5592,6 +5592,26 @@ pub(crate) mod tests {
     /// tests: a TEMPDIR-FILE-backed `Database` (not `:memory:`) so the pool can
     /// hand out multiple connections that all see one database.
     fn test_ctx() -> (tempfile::TempDir, ServiceContext) {
+        let tmp = tempfile::tempdir().unwrap();
+        let database = crate::db::Database::new(tmp.path().join("catalog.db")).unwrap();
+        ctx_over(tmp, database)
+    }
+
+    /// [`test_ctx`] whose every pooled connection runs with the lowered
+    /// bound-parameter limit (`db::test_support`, issue #29).
+    fn test_ctx_with_lowered_variable_limit() -> (tempfile::TempDir, ServiceContext) {
+        let tmp = tempfile::tempdir().unwrap();
+        let database = crate::db::Database::new_for_test_with_lowered_variable_limit(
+            tmp.path().join("catalog.db"),
+        )
+        .unwrap();
+        ctx_over(tmp, database)
+    }
+
+    fn ctx_over(
+        tmp: tempfile::TempDir,
+        database: crate::db::Database,
+    ) -> (tempfile::TempDir, ServiceContext) {
         use crate::cache::MemoryImageCache;
         use crate::services::compute_queue::ComputeQueue;
         use crate::services::operation_queue::OperationQueue;
@@ -5601,8 +5621,6 @@ pub(crate) mod tests {
         use std::sync::RwLock;
         use std::sync::{Arc, Mutex, OnceLock};
 
-        let tmp = tempfile::tempdir().unwrap();
-        let database = crate::db::Database::new(tmp.path().join("catalog.db")).unwrap();
         let db_cell = OnceLock::new();
         let _ = db_cell.set(database);
         let ctx = ServiceContext {
@@ -15183,5 +15201,166 @@ pub(crate) mod tests {
                 "c_L_0000_2.fits"
             );
         }
+    }
+
+    // ---- Issue #29: no statement of the collaboration gate binds a list longer than the limit ----
+
+    use crate::db::test_support::{lower_variable_limit, seed_frames};
+
+    /// `n` light frames, frame i alone in its own frame set i (set -> night -> session -> member);
+    /// frame 0 is ALSO a member of the last set. Returns `(frame ids, set ids)`, both in creation order.
+    fn seed_one_frame_per_set(conn: &rusqlite::Connection, n: usize) -> (Vec<i64>, Vec<i64>) {
+        let frames = seed_frames(conn, "/c29/", n);
+        let tx = conn.unchecked_transaction().unwrap();
+        let mut set_ids = Vec::new();
+        let mut sessions = Vec::new();
+        for (i, (_, frame_id)) in frames.iter().enumerate() {
+            tx.execute("INSERT INTO frames_set (name) VALUES (?1)", [format!("S{i}")])
+                .unwrap();
+            let set_id = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO imaging_nights (frames_set_id, start_time, end_time) \
+                 VALUES (?1, '2026-07-01T20:00:00Z', '2026-07-02T03:00:00Z')",
+                [set_id],
+            )
+            .unwrap();
+            let night = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO sessions (imaging_night_id, instrume) VALUES (?1, 'ASI2600MM')",
+                [night],
+            )
+            .unwrap();
+            let session = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO session_members (session_id, frame_id) VALUES (?1, ?2)",
+                rusqlite::params![session, frame_id],
+            )
+            .unwrap();
+            set_ids.push(set_id);
+            sessions.push(session);
+        }
+        tx.execute(
+            "INSERT INTO session_members (session_id, frame_id) VALUES (?1, ?2)",
+            rusqlite::params![sessions[n - 1], frames[0].1],
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        (frames.into_iter().map(|f| f.1).collect(), set_ids)
+    }
+
+    fn limited_catalog() -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::schema::init_db(&conn).unwrap();
+        lower_variable_limit(&conn);
+        conn
+    }
+
+    /// 1 500 linked sets (more than the lowered limit): the union is DISTINCT and ordered by frame id
+    /// (frame 0 sits in two sets and comes once), and a frame in two sets takes the lowest set id.
+    #[test]
+    fn union_and_set_lookup_bind_more_sets_than_the_variable_limit() {
+        let conn = limited_catalog();
+        let (frame_ids, set_ids) = seed_one_frame_per_set(&conn, 1_500);
+
+        let union = union_light_frames(&conn, &set_ids).unwrap();
+        let got: Vec<i64> = union.iter().map(|(id, _)| *id).collect();
+        assert_eq!(got, frame_ids, "every frame once, in frame id order");
+
+        let by_frame = frame_set_ids(&conn, &set_ids).unwrap();
+        assert_eq!(by_frame.len(), 1_500);
+        assert_eq!(by_frame[&frame_ids[0]], set_ids[0], "a frame in two sets takes the lowest");
+        assert_eq!(by_frame[&frame_ids[1_499]], set_ids[1_499]);
+    }
+
+    /// 1 500 set ids through the name lookup; each set has its name.
+    #[test]
+    fn frame_set_names_bind_more_sets_than_the_variable_limit() {
+        let conn = limited_catalog();
+        let (_, set_ids) = seed_one_frame_per_set(&conn, 1_500);
+        let names = frames_set_names(&conn, &set_ids.iter().copied().collect()).unwrap();
+        assert_eq!(names.len(), 1_500);
+        assert_eq!(names[&set_ids[0]], "S0");
+        assert_eq!(names[&set_ids[1_499]], "S1499");
+    }
+
+    /// 1 500 frames through the gate's inputs: plate solves (1 000 of them, so the rows span two chunks) and
+    /// the frame columns land on the right frame whichever chunk read them.
+    #[test]
+    fn gate_inputs_read_more_frames_than_the_variable_limit() {
+        let conn = limited_catalog();
+        let (frame_ids, set_ids) = seed_one_frame_per_set(&conn, 1_500);
+        conn.execute("UPDATE frames SET uuid = 'uuid-' || id, filter = 'L', instrume = 'ASI2600MM'", [])
+            .unwrap();
+        for (i, frame_id) in frame_ids.iter().take(1_000).enumerate() {
+            conn.execute(
+                "INSERT INTO plate_solves \
+                 (frame_id, crpix1, crpix2, crval1, crval2, cd1_1, cd1_2, cd2_1, cd2_2, \
+                  matched_stars, total_detected, rms_residual_px, rms_residual_arcsec, \
+                  pixel_scale_arcsec, field_rotation_deg, solve_time_ms, catalog_used, \
+                  algorithm_used, solved_at) \
+                 VALUES (?1, 100.0, 100.0, ?2, 10.0, 1.0, 0.0, 0.0, 1.0, \
+                         300, 400, 0.5, 0.4, 0.8, 0.0, 1000, 'gaia', 'blind', '2026-07-13T00:00:00Z')",
+                rusqlite::params![frame_id, 100.0 + i as f64 * 0.001],
+            )
+            .unwrap();
+        }
+        let frames = union_light_frames(&conn, &set_ids).unwrap();
+        let by_frame = frame_set_ids(&conn, &set_ids).unwrap();
+        let out = frame_gate_inputs(
+            &conn,
+            "p-1",
+            &frames,
+            &[],
+            &by_frame,
+            &[],
+            &HashSet::new(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(out.len(), 1_500);
+        for (i, (input, instrume)) in out.iter().enumerate() {
+            assert_eq!(input.frame_id, frame_ids[i]);
+            assert_eq!(input.uuid, format!("uuid-{}", frame_ids[i]), "frame {i}: the frame columns");
+            assert_eq!(instrume, "ASI2600MM");
+            if i < 1_000 {
+                let (ra, dec) = input.center.unwrap_or_else(|| panic!("frame {i} has its solve"));
+                assert!((ra - (100.0 + i as f64 * 0.001)).abs() < 1e-9 && dec == 10.0, "frame {i}");
+            } else {
+                assert!(input.center.is_none(), "frame {i} has no solve");
+            }
+        }
+    }
+
+    /// The whole project path on ONE set of 1 500 lights under the lowered limit: the gate, the filter
+    /// sheet (counts add up across chunks) and the "My frames" list.
+    #[test]
+    fn gate_sheet_and_own_frames_of_a_big_set_under_a_lowered_variable_limit() {
+        let (_tmp, ctx) = test_ctx_with_lowered_variable_limit();
+        let set_id = {
+            let conn = crate::api::db(&ctx).unwrap().conn();
+            cached_project(&conn);
+            sign_in_as(&conn, "a@x.io");
+            let (set_id, ids) = seed_set(&conn, "Big", "14:03:12", "+54:21:00", 210.8, 54.35, 1_500);
+            // Half the lights are R: a chunk of 900 holds both filters.
+            conn.execute("UPDATE frames SET filter = 'R' WHERE id % 2 = 0", []).unwrap();
+            let r: i64 = conn
+                .query_row("SELECT COUNT(*) FROM frames WHERE filter = 'R'", [], |r| r.get(0))
+                .unwrap();
+            assert!(r > 0 && (r as usize) < ids.len());
+            set_id
+        };
+        link_frame_set(&ctx, "p-1", set_id).unwrap();
+
+        let report = evaluate_project_gate(&ctx, "p-1").unwrap();
+        assert_eq!(report.total, 1_500);
+        assert_eq!(report.rows.len(), 1_500);
+
+        let sheet = get_filter_mapping_sheet(&ctx, "p-1").unwrap();
+        let total: i64 = sheet.rows.iter().map(|r| r.frames).sum();
+        assert_eq!(total, 1_500, "the counts of every chunk add up");
+        assert_eq!(sheet.rows.len(), 2, "L and R");
+
+        let own = list_project_own_frames(&ctx, "p-1").unwrap();
+        assert_eq!(own.len(), 1_500);
     }
 }

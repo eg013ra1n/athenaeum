@@ -171,9 +171,23 @@ impl ServiceContext {
     /// their own `ServiceContext` inline).
     #[doc(hidden)]
     pub fn new_for_tests(db_path: std::path::PathBuf) -> Self {
+        let database = Database::new(db_path.clone()).expect("open test catalog db");
+        Self::for_tests_over(db_path, database)
+    }
+
+    /// [`new_for_tests`](Self::new_for_tests) whose every pooled connection runs with the lowered
+    /// bound-parameter limit (`db::test_support`, issue #29): a test drives an API function over
+    /// ~1 500 rows and a statement that binds more than 999 values fails as it does at 32 766.
+    #[cfg(test)]
+    pub(crate) fn new_for_tests_with_lowered_variable_limit(db_path: std::path::PathBuf) -> Self {
+        let database = Database::new_for_test_with_lowered_variable_limit(db_path.clone())
+            .expect("open test catalog db");
+        Self::for_tests_over(db_path, database)
+    }
+
+    fn for_tests_over(db_path: std::path::PathBuf, database: Database) -> Self {
         // Beside the catalog (not `$ATHENAEUM_ZIP_CACHE`), so each test context has its own cache.
         let zip_cache_dir = db_path.parent().map_or_else(|| std::env::temp_dir(), |p| p.to_path_buf()).join("zip-cache");
-        let database = Database::new(db_path).expect("open test catalog db");
         let db = OnceLock::new();
         let _ = db.set(database);
         ServiceContext {

@@ -520,3 +520,24 @@ fn frame_set_facts_name_tab_cameras_telescopes_and_centre() {
     let bare = set_of(&conn, "T", false, None, &[]);
     assert_eq!(frame_set_facts(&conn, bare).unwrap().centre, None);
 }
+
+// ---- issue #29: a file with more copies than one statement may bind ----
+
+/// `frames_of_files` binds the copies as one parameter. With the connection's bound-parameter limit lowered to
+/// 999, 1 500 files come back once each (a repeated id is one file), in the scoped fetch's own order.
+#[test]
+fn frames_of_files_reads_more_copies_than_the_variable_limit() {
+    let conn = catalog();
+    crate::db::test_support::lower_variable_limit(&conn);
+    let seeded = crate::db::test_support::seed_frames(&conn, "/copies/", 1_500);
+    let mut file_ids: Vec<i64> = seeded.iter().map(|f| f.0).collect();
+    file_ids.push(file_ids[0]);
+
+    let got = details::frames_of_files(&conn, &file_ids).expect("frames of files");
+    let mut got_ids: Vec<i64> = got.iter().filter_map(|f| f.file.file.id).collect();
+    assert_eq!(got_ids.len(), 1_500, "every copy once");
+    got_ids.sort_unstable();
+    let mut want: Vec<i64> = seeded.iter().map(|f| f.0).collect();
+    want.sort_unstable();
+    assert_eq!(got_ids, want);
+}
