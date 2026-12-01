@@ -202,9 +202,12 @@ pub fn clear_manual_override(
         return Ok(0);
     }
 
-    // Chunked at MAX_BIND_PARAMS (issue #29), no transaction of its own, as before.
+    // Chunked at MAX_BIND_PARAMS (issue #29). It was ONE statement, atomic by
+    // itself; the savepoint keeps the chunks atomic together (nest-safe, so a
+    // caller already in a transaction is fine).
     // The optional type binds first (`?1`), so the chunk shrinks by one.
-    match calibration_type {
+    let sp = super::SavepointGuard::new(conn, "clear_manual_override")?;
+    let deleted = match calibration_type {
         Some(ct) => super::exec_in_chunks_with(conn, frame_ids, &[&ct], |list| {
             format!(
                 "DELETE FROM calibration_set_to_frames
@@ -218,7 +221,9 @@ pub fn clear_manual_override(
              WHERE source_id IN ({list}) AND source_type = 'frame' AND is_manual_override = 1"
             )
         }),
-    }
+    }?;
+    sp.commit()?;
+    Ok(deleted)
 }
 
 /// Delete every link of the given types on these light frames, auto-matched

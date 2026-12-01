@@ -520,6 +520,10 @@ pub(crate) fn exec_in_chunks_with(
 /// SQL variables" cannot occur, and the statement keeps its meaning. A plain
 /// list whose merge is a concatenation keeps [`query_in_chunks`] /
 /// [`exec_in_chunks`].
+///
+/// `json_each`'s `value` column has no affinity, so the bound JSON's type is
+/// what the comparison sees: bind numbers only against INTEGER columns and
+/// strings only against TEXT columns (`'5'` does not equal `5`).
 pub(crate) fn json_list<T: serde::Serialize>(items: &[T]) -> String {
     serde_json::to_string(items).expect("a slice of ids or strings serializes to JSON")
 }
@@ -3819,10 +3823,14 @@ pub fn delete_excluded_frames_by_file_ids(conn: &Connection, file_ids: &[i64]) -
     if file_ids.is_empty() {
         return Ok(0);
     }
-    // Chunked at MAX_BIND_PARAMS (issue #29); no transaction, as before.
+    // Chunked at MAX_BIND_PARAMS (issue #29). It was ONE statement, atomic by
+    // itself; the savepoint keeps the chunks atomic together, so a busy error
+    // between two chunks cannot leave a partial delete.
+    let sp = SavepointGuard::new(conn, "delete_excluded_frames_by_file_ids")?;
     let deleted = exec_in_chunks(conn, file_ids, |list| {
         format!("DELETE FROM excluded_frames WHERE file_id IN ({list})")
     })?;
+    sp.commit()?;
     Ok(deleted)
 }
 
@@ -9770,6 +9778,56 @@ mod variable_limit_tests {
         let deleted = delete_excluded_frames_by_file_ids(&conn, &file_ids[..1_200]).unwrap();
         assert_eq!(deleted, 1_200);
         assert_eq!(count(&conn, "SELECT COUNT(*) FROM excluded_frames"), (N - 1_200) as i64);
+    }
+
+    /// The `ORDER BY fr.date_obs ASC` of the one-statement form does not survive
+    /// chunking, so the merged rows are sorted again. Dates FALL as the id rises
+    /// (a merge that kept chunk order or id order would be wrong), a few frames
+    /// have no date (NULL sorts first), and a run of equal dates spans the chunk
+    /// boundary (ties by id).
+    #[test]
+    fn get_frames_with_files_by_ids_sorts_across_chunks() {
+        let conn = limited_conn();
+        let frames = seed_frames(&conn, "/sort/", N);
+        let null_idx = [5usize, 1_200, 1_499];
+        let mut expected: Vec<(Option<String>, i64)> = Vec::new();
+        {
+            let tx = conn.unchecked_transaction().unwrap();
+            for (i, (_, frame_id)) in frames.iter().enumerate() {
+                let date: Option<String> = if null_idx.contains(&i) {
+                    None
+                } else {
+                    // Groups of five equal dates; group 180 is i = 898..=902,
+                    // across the chunk boundary at 900. Falls as `i` rises.
+                    let secs = 10_000 - (i + 2) / 5;
+                    Some(format!(
+                        "2026-01-01T{:02}:{:02}:{:02}+00:00",
+                        secs / 3600,
+                        (secs / 60) % 60,
+                        secs % 60
+                    ))
+                };
+                tx.execute(
+                    "UPDATE frames SET date_obs = ?1 WHERE id = ?2",
+                    rusqlite::params![date, frame_id],
+                )
+                .unwrap();
+                expected.push((date, *frame_id));
+            }
+            tx.commit().unwrap();
+        }
+        // NULL first, then the date text ascending, ties by frame id.
+        expected.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+        assert!(expected[..3].iter().all(|e| e.0.is_none()));
+        let expected_ids: Vec<i64> = expected.iter().map(|e| e.1).collect();
+
+        // Asked in reverse id order, so the chunks do not coincide with the result order.
+        let mut ask: Vec<i64> = frames.iter().map(|f| f.1).collect();
+        ask.reverse();
+        let got = get_frames_with_files_by_ids(&conn, &ask).unwrap();
+        let got_ids: Vec<i64> = got.iter().map(|(_, _, fr)| fr.id.unwrap()).collect();
+        assert_eq!(got_ids.len(), N);
+        assert_eq!(got_ids, expected_ids);
     }
 
     // C9

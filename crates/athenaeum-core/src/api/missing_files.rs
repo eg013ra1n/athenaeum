@@ -131,11 +131,15 @@ pub fn recheck_missing_files(
 
         // Remove files that now exist
         if !found_file_ids.is_empty() {
-            // Chunks of MAX_BIND_PARAMS (issue #29); no transaction, as before.
+            // Chunks of MAX_BIND_PARAMS (issue #29). It was ONE statement, atomic
+            // by itself; the savepoint keeps the chunks atomic together.
+            let sp = crate::db::SavepointGuard::new(&conn, "recheck_missing_files_delete")
+                .map_err(|e| ApiError::Internal(e.to_string()))?;
             crate::db::exec_in_chunks(&conn, &found_file_ids, |list| {
                 format!("DELETE FROM missing_files WHERE id IN ({list})")
             })
             .map_err(|e| ApiError::Internal(e.to_string()))?;
+            sp.commit().map_err(|e| ApiError::Internal(e.to_string()))?;
         }
 
         // Update last_checked_at for remaining files

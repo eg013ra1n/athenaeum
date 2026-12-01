@@ -467,10 +467,13 @@ pub fn delete_orphaned_files(conn: &Connection, file_ids: &[i64]) -> Result<usiz
         return Ok(0);
     }
 
-    // Chunks of MAX_BIND_PARAMS (issue #29); no transaction, as before.
+    // Chunks of MAX_BIND_PARAMS (issue #29). It was ONE statement, atomic by
+    // itself; the savepoint keeps the chunks atomic together.
+    let sp = crate::db::SavepointGuard::new(conn, "delete_orphaned_files")?;
     let deleted = crate::db::exec_in_chunks(conn, &deletable, |list| {
         format!("DELETE FROM files WHERE id IN ({list})")
     })?;
+    sp.commit()?;
 
     Ok(deleted)
 }
