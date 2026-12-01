@@ -182,10 +182,14 @@ Detection considers LIGHT frames that are members of non-archived objects with `
   - `create_frame_set_from_selection` copies frames into a new set without taking them out of the old one.
   - The owner's catalog has 197 lights in both #109 "LDN 1272" and #204 "LDN1272-test".
 - **Detection considers each frame once**, with the list of every considered object it is a member of.
-- **A frame ends Apply in exactly one tile and in no other considered object.**
-  - Apply removes every membership the plan read (§4).
-  - The preview names every object that loses frames or is deleted, so a copy set like "LDN1272-test" is visible
-    before anything changes.
+- **A frame is in at most one tile of a mosaic** (owner, 2026-12-01). This is the hard rule: the same frame in two
+  tiles would be exported into two `TILE_n` folders and integrated into two tile masters.
+- **Other objects that hold a tile's frames keep them unless the owner takes them out** (owner, 2026-12-01).
+  - The preview lists every source object with a switch, "Take frames out of <name>", on by default. With it on, a
+    lumped object like "Veil Pano" is reshaped into the tiles.
+  - The owner can turn it off for a deliberate copy like "LDN1272-test", which then keeps its frames.
+  - A source that is a tile of the same mosaic has no switch: its frames always move, because of the hard rule.
+  - The preview names every object that loses frames or is deleted.
 - Memberships in archived objects are not read and not touched.
 - A frame already in a tile is not considered for another mosaic (my call).
 - A light in the Black Hole (`db::FRAME_NOT_IN_BLACK_HOLE_SQL`) is not counted.
@@ -359,8 +363,7 @@ the numbering.
      - An `Unknown @ …` name is renamed `<mosaic name> · Tile <n>`.
    - **New object.** Otherwise a new custom object is created for the tile, named `<mosaic name> · Tile <n>`, and the
      frames move into it.
-     - A frame held by several considered objects loses every one of those memberships. It is a member of the tile
-       only.
+     - A frame leaves each source object whose switch is on (§2); a source with the switch off keeps it.
      - The move uses the machinery `split_frame_set` uses: membership, nights re-derived by `sessions`, metadata and
        pointing by `frames_set_metadata`.
      - The new tile is attested as calibrated externally only when every object that gave it frames was attested
@@ -788,6 +791,8 @@ app run on the copy through `ATHENAEUM_APP_DATA_DIR`. These are expectations; th
 
 - A mosaic is its own kind of object. Its tiles are ordinary objects, one per tile; stacking per tile; assembly outside.
 - Detection starts from the Objects page.
+- A frame is in at most one tile of a mosaic. Other objects holding a tile's frames keep them unless the owner leaves
+  the preview's "Take frames out of <name>" switch on (the default).
 - A tile is a region of sky: frames overlapping it above the bound join it at any rotation, camera or year.
 - The search takes an overlap range and a focal-length range.
 - Dismissed candidates can be shown again, one at a time or all.
@@ -822,8 +827,6 @@ app run on the copy through `ATHENAEUM_APP_DATA_DIR`. These are expectations; th
   - Move and ZIP and Unarchive of a zipped tile stay per tile.
 - Last-used detection parameters stored as the setting `mosaic.detect`, not on the Settings page. Each mosaic stores
   its own tile rule, which routing and the drift guard read.
-- A frame ends Apply in exactly one tile: every non-archived membership the plan read is removed, and the preview names
-  each object that loses frames or is deleted.
 - New-frame routing is catalog-wide: tiles claim first, and an ordinary object never takes a frame a tile claims.
 - The Heart ASI183 WBPP outputs get no new input path; they are found only after they are marked LIGHT with the
   existing tools.
