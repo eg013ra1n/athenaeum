@@ -79,10 +79,11 @@ pub(super) fn frames_of_files(conn: &Connection, file_ids: &[i64]) -> Result<Vec
     if file_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let marks = vec!["?"; file_ids.len()].join(", ");
+    // The files bind as ONE JSON parameter (issue #29): the scoped fetch orders and joins on the
+    // whole list, so it stays one filter however many copies a file has.
     let filter = ScopeFilter {
-        sql: format!("fr.file_id IN ({marks})"),
-        params: file_ids.iter().map(|id| Value::Integer(*id)).collect(),
+        sql: "fr.file_id IN (SELECT value FROM json_each(?1))".to_string(),
+        params: vec![Value::Text(crate::db::json_list(file_ids))],
     };
     fetch_scoped_frames(conn, &filter).map_err(|e| internal("the files", format!("{e:#}")))
 }

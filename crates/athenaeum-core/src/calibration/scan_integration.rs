@@ -247,43 +247,42 @@ fn query_frame_data(conn: &Connection, frame_ids: &[i64]) -> Result<Vec<Calibrat
         return Ok(Vec::new());
     }
 
-    let placeholders: Vec<String> = frame_ids.iter().map(|_| "?".to_string()).collect();
-    let query = format!(
-        "SELECT id, instrume, filter, binning, gain, offset, exptime, focallen, ccd_temp, set_temp, date_obs
-         FROM frames
-         WHERE id IN ({})",
-        placeholders.join(",")
-    );
+    // Chunks of MAX_BIND_PARAMS (issue #29): the first scan of a big flat/dark
+    // library names every calibration frame at once. Ids are sorted and
+    // de-duplicated by the helper, so the rows come back in id order; the
+    // callers cluster by date and temperature afterwards.
+    let frames = crate::db::query_in_chunks(
+        conn,
+        frame_ids,
+        &[],
+        |list| {
+            format!(
+                "SELECT id, instrume, filter, binning, gain, offset, exptime, focallen, ccd_temp, set_temp, date_obs
+                 FROM frames
+                 WHERE id IN ({list}) ORDER BY id"
+            )
+        },
+        |row| {
+            let date_obs_str: Option<String> = row.get(10)?;
+            let date_obs = date_obs_str
+                .and_then(|s| DateTime::parse_from_rfc3339(&s).ok())
+                .map(|dt| dt.with_timezone(&Utc));
 
-    let mut stmt = conn.prepare(&query)?;
-
-    // Bind parameters
-    for (idx, frame_id) in frame_ids.iter().enumerate() {
-        stmt.raw_bind_parameter(idx + 1, frame_id)?;
-    }
-
-    let mut frames = Vec::new();
-    let mut rows = stmt.raw_query();
-
-    while let Some(row) = rows.next()? {
-        let date_obs_str: Option<String> = row.get(10)?;
-        let date_obs = date_obs_str.and_then(|s| DateTime::parse_from_rfc3339(&s).ok())
-            .map(|dt| dt.with_timezone(&Utc));
-
-        frames.push(CalibrationFrameData {
-            id: row.get(0)?,
-            instrume: row.get(1)?,
-            filter: row.get(2)?,
-            binning: row.get(3)?,
-            gain: row.get(4)?,
-            offset: row.get(5)?,
-            exptime: row.get(6)?,
-            focallen: row.get(7)?,
-            ccd_temp: row.get(8)?,
-            set_temp: row.get(9)?,
-            date_obs,
-        });
-    }
+            Ok(CalibrationFrameData {
+                id: row.get(0)?,
+                instrume: row.get(1)?,
+                filter: row.get(2)?,
+                binning: row.get(3)?,
+                gain: row.get(4)?,
+                offset: row.get(5)?,
+                exptime: row.get(6)?,
+                focallen: row.get(7)?,
+                ccd_temp: row.get(8)?,
+                set_temp: row.get(9)?,
+                date_obs,
+            })
+        },
+    )?;
 
     Ok(frames)
 }
@@ -1091,5 +1090,34 @@ mod tests {
             member_count(&conn, master_id), 0,
             "raw frames must not be linked into the master set"
         );
+    }
+
+    /// Issue #29: the first scan of a big flat/dark library names more calibration frames than one statement
+    /// may bind. 1 500 frames come back, once each, in id order, with their columns (the date parsed).
+    #[test]
+    fn query_frame_data_reads_more_frames_than_the_variable_limit() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::init_db(&conn).unwrap();
+        crate::db::test_support::lower_variable_limit(&conn);
+        let ids: Vec<i64> = crate::db::test_support::seed_frames(&conn, "/cal/", 1_500)
+            .iter()
+            .map(|f| f.1)
+            .collect();
+        conn.execute(
+            "UPDATE frames SET instrume = 'CamA', exptime = 2.0, ccd_temp = -10.0, set_temp = -10.0,
+                    date_obs = '2026-03-04T05:06:07Z'",
+            [],
+        )
+        .unwrap();
+        let mut asked = ids.clone();
+        asked.reverse();
+        asked.push(ids[0]);
+
+        let got = query_frame_data(&conn, &asked).unwrap();
+        let got_ids: Vec<i64> = got.iter().map(|f| f.id).collect();
+        assert_eq!(got_ids, ids, "every frame once, in id order");
+        assert!(got.iter().all(|f| f.instrume.as_deref() == Some("CamA")
+            && f.exptime == Some(2.0)
+            && f.date_obs.is_some()));
     }
 }

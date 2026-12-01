@@ -294,22 +294,44 @@ pub fn get_light_frame_parameters(
         return Err(ApiError::Invalid("No frame IDs provided".to_string()));
     }
 
-    // Query frames
-    let placeholders: Vec<String> = frame_ids.iter().map(|_| "?".to_string()).collect();
-    let sql = format!(
-        "SELECT id, instrume, binning, gain, offset, filter, ccd_temp, exptime, date_obs
-         FROM frames WHERE id IN ({})",
-        placeholders.join(", ")
+    // Query frames, in chunks of MAX_BIND_PARAMS (issue #29): a whole frame
+    // set selected in the dialog can hold more ids than SQLite binds. Ids are
+    // sorted and de-duplicated by the helper and each chunk is ordered by id,
+    // so the merged rows are in id order; every value below is an average,
+    // a mode or a range, which a concatenation of the chunks leaves unchanged.
+    type LightRow = (
+        Option<String>,
+        Option<String>,
+        Option<f64>,
+        Option<f64>,
+        Option<String>,
+        Option<f64>,
+        Option<f64>,
+        Option<String>,
     );
-
-    let mut stmt = conn.prepare(&sql)?;
-
-    let params: Vec<&dyn rusqlite::ToSql> = frame_ids
-        .iter()
-        .map(|id| id as &dyn rusqlite::ToSql)
-        .collect();
-
-    let mut rows = stmt.query(params.as_slice())?;
+    let light_rows: Vec<LightRow> = crate::db::query_in_chunks(
+        &conn,
+        &frame_ids,
+        &[],
+        |list| {
+            format!(
+                "SELECT id, instrume, binning, gain, offset, filter, ccd_temp, exptime, date_obs
+                 FROM frames WHERE id IN ({list}) ORDER BY id"
+            )
+        },
+        |row| {
+            Ok((
+                row.get(1).ok(),
+                row.get(2).ok(),
+                row.get(3).ok(),
+                row.get(4).ok(),
+                row.get(5).ok(),
+                row.get::<_, Option<f64>>(6).ok().flatten(),
+                row.get::<_, Option<f64>>(7).ok().flatten(),
+                row.get::<_, Option<String>>(8).ok().flatten(),
+            ))
+        },
+    )?;
 
     let mut instrumes: Vec<Option<String>> = Vec::new();
     let mut binnings: Vec<Option<String>> = Vec::new();
@@ -321,20 +343,20 @@ pub fn get_light_frame_parameters(
     let mut dates: Vec<String> = Vec::new();
     let mut frame_count = 0;
 
-    while let Some(row) = rows.next()? {
+    for (instrume, binning, gain, offset, filter, temp, exp, date) in light_rows {
         frame_count += 1;
-        instrumes.push(row.get(1).ok());
-        binnings.push(row.get(2).ok());
-        gains.push(row.get(3).ok());
-        offsets.push(row.get(4).ok());
-        filters.push(row.get(5).ok());
-        if let Ok(Some(temp)) = row.get::<_, Option<f64>>(6) {
+        instrumes.push(instrume);
+        binnings.push(binning);
+        gains.push(gain);
+        offsets.push(offset);
+        filters.push(filter);
+        if let Some(temp) = temp {
             temps.push(temp);
         }
-        if let Ok(Some(exp)) = row.get::<_, Option<f64>>(7) {
+        if let Some(exp) = exp {
             exptimes.push(exp);
         }
-        if let Ok(Some(date)) = row.get::<_, Option<String>>(8) {
+        if let Some(date) = date {
             dates.push(date);
         }
     }
@@ -2423,5 +2445,85 @@ mod tests {
         done.unwrap();
         assert_eq!(warns, 1);
         assert_eq!(link_count(&ctx), 1);
+    }
+
+    // ---- Issue #29: a whole frame set selected in the manual-calibration dialog ----
+
+    /// 1 500 lights (more than the lowered bound-parameter limit): half-and-half exposure, one filter, a
+    /// date range whose ends sit in different chunks. Returns the frame ids in id order.
+    fn seed_big_selection(conn: &Connection) -> Vec<i64> {
+        let frames = crate::db::test_support::seed_frames(conn, "/c29/", 1_500);
+        let ids: Vec<i64> = frames.iter().map(|f| f.1).collect();
+        conn.execute(
+            "UPDATE frames SET instrume = 'CamA', filter = 'L', gain = 100.0, ccd_temp = -10.0,
+                    exptime = CASE WHEN id % 2 = 0 THEN 100.0 ELSE 300.0 END,
+                    date_obs = '2026-06-15T00:00:00Z', naxis1 = 100, naxis2 = 100",
+            [],
+        )
+        .unwrap();
+        // The earliest and the latest date sit in different chunks (ids sorted, 900 per chunk).
+        conn.execute(
+            "UPDATE frames SET date_obs = '2026-01-01T00:00:00Z' WHERE id = ?1",
+            [ids[1_400]],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE frames SET date_obs = '2026-12-31T00:00:00Z' WHERE id = ?1",
+            [ids[10]],
+        )
+        .unwrap();
+        ids
+    }
+
+    #[test]
+    fn light_frame_parameters_read_more_frames_than_the_variable_limit() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::new_for_tests_with_lowered_variable_limit(tmp.path().join("catalog.db"));
+        let ids = {
+            let conn = crate::api::db(&ctx).unwrap().conn();
+            seed_big_selection(&conn)
+        };
+        // A repeated id is one frame, as in one `IN (...)`.
+        let mut asked = ids.clone();
+        asked.push(ids[0]);
+        let p = get_light_frame_parameters(&ctx, asked).unwrap();
+        assert_eq!(p.frame_count, 1_500);
+        assert_eq!(p.instrume.as_deref(), Some("CamA"));
+        assert_eq!(p.filter.as_deref(), Some("L"));
+        assert_eq!(p.gain, Some(100.0));
+        assert_eq!(p.avg_ccd_temp, Some(-10.0));
+        assert_eq!(p.exptime_range, Some((100.0, 300.0)));
+        let avg = p.avg_exptime.unwrap();
+        assert!((avg - 200.0).abs() < 1e-9, "average over both chunks: {avg}");
+        assert_eq!(
+            p.date_range,
+            Some(("2026-01-01T00:00:00Z".to_string(), "2026-12-31T00:00:00Z".to_string()))
+        );
+    }
+
+    /// The manual selection's synthetic frame: the most common size's lowest frame id (here in the SECOND
+    /// chunk, after 500 frames of another size) and the earliest date are what one `ORDER BY id` statement gives.
+    #[test]
+    fn synthesized_frame_of_more_lights_than_the_variable_limit() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::init_db(&conn).unwrap();
+        crate::db::test_support::lower_variable_limit(&conn);
+        let ids = seed_big_selection(&conn);
+        // 500 frames of another size first; the 1 000 after them are the most common size.
+        conn.execute("UPDATE frames SET naxis1 = 200, naxis2 = 200 WHERE id < ?1", [ids[500]])
+            .unwrap();
+        let file_of_first_common: i64 = conn
+            .query_row("SELECT file_id FROM frames WHERE id = ?1", [ids[500]], |r| r.get(0))
+            .unwrap();
+
+        let frame = crate::calibration::manual::synthesize_frame_for_lights(&conn, &ids).unwrap();
+        assert_eq!((frame.naxis1, frame.naxis2), (Some(100), Some(100)));
+        assert_eq!(frame.file_id, file_of_first_common, "the common size's lowest frame id");
+        let avg = frame.exptime.unwrap();
+        assert!((avg - 200.0).abs() < 1e-9, "{avg}");
+        assert_eq!(
+            frame.date_obs.map(|d| d.to_rfc3339()),
+            Some("2026-01-01T00:00:00+00:00".to_string())
+        );
     }
 }

@@ -1789,6 +1789,26 @@ mod tests {
     /// tests: a TEMPDIR-FILE-backed `Database` (not `:memory:`) so the pool can
     /// hand out multiple connections that all see one database.
     fn test_ctx() -> (tempfile::TempDir, ServiceContext) {
+        let tmp = tempfile::tempdir().unwrap();
+        let database = crate::db::Database::new(tmp.path().join("catalog.db")).unwrap();
+        ctx_over(tmp, database)
+    }
+
+    /// [`test_ctx`] whose every pooled connection runs with the lowered
+    /// bound-parameter limit (`db::test_support`, issue #29).
+    fn test_ctx_with_lowered_variable_limit() -> (tempfile::TempDir, ServiceContext) {
+        let tmp = tempfile::tempdir().unwrap();
+        let database = crate::db::Database::new_for_test_with_lowered_variable_limit(
+            tmp.path().join("catalog.db"),
+        )
+        .unwrap();
+        ctx_over(tmp, database)
+    }
+
+    fn ctx_over(
+        tmp: tempfile::TempDir,
+        database: crate::db::Database,
+    ) -> (tempfile::TempDir, ServiceContext) {
         use crate::cache::MemoryImageCache;
         use crate::services::compute_queue::ComputeQueue;
         use crate::services::operation_queue::OperationQueue;
@@ -1798,8 +1818,6 @@ mod tests {
         use std::sync::RwLock;
         use std::sync::{Arc, Mutex, OnceLock};
 
-        let tmp = tempfile::tempdir().unwrap();
-        let database = crate::db::Database::new(tmp.path().join("catalog.db")).unwrap();
         let db_cell = OnceLock::new();
         let _ = db_cell.set(database);
         let ctx = ServiceContext {
@@ -1934,6 +1952,78 @@ mod tests {
             members, 3,
             "session detection put all three lights in sessions"
         );
+    }
+
+    /// Issue #29, end to end, on a connection that binds at most 999 values
+    /// (`lower_variable_limit`; production fails the same way at 32 766): 1 500
+    /// lights at one pointing are one cluster. Objects Library "Generate"
+    /// (`auto_generate_frame_sets`), the list the page reloads, then the reads
+    /// `FrameSetDetail` makes on open (reconcile, detail, calibration hierarchy,
+    /// analysis, reference, project status) and its recalculate-nights button
+    /// all succeed with the right counts.
+    #[test]
+    fn objects_library_at_scale_under_a_lowered_variable_limit() {
+        const N: i64 = 1_500;
+        let (_tmp, ctx) = test_ctx_with_lowered_variable_limit();
+        {
+            let conn = ctx.db.get().unwrap().conn();
+            // The guard itself: a statement over the limit must fail here.
+            let over: Vec<i64> = (0..1_000).collect();
+            let sql = format!("SELECT COUNT(*) FROM frames WHERE id IN ({})", db::bind_placeholders(over.len()));
+            assert!(
+                conn.prepare(&sql).is_err(),
+                "the test connection must refuse a statement of 1 000 bound values"
+            );
+            conn.execute_batch("BEGIN").unwrap();
+            let start = chrono::DateTime::parse_from_rfc3339("2026-03-05T20:00:00+00:00").unwrap();
+            for id in 1..=N {
+                let at = start + chrono::Duration::minutes(id);
+                insert_light(&conn, id, "M31", &at.to_rfc3339(), Some(10.0), Some(41.0));
+            }
+            conn.execute_batch("COMMIT").unwrap();
+        }
+
+        let result =
+            auto_generate_frame_sets(&ctx, Some(1), None, &NullEmitter).expect("auto-generate");
+        assert_eq!(result.sets_created, 1, "one pointing is one cluster");
+        assert_eq!(result.frames_clustered, N as usize);
+        assert_eq!(result.frames_excluded, 0);
+
+        let sets = get_frames_sets(&ctx, 1).expect("the Objects list reloads");
+        assert_eq!(sets.len(), 1);
+        assert_eq!(sets[0].member_count, N as usize);
+        let set_id = sets[0].frames_set.id.unwrap();
+        assert_eq!(sets[0].frames_set.total_exp_time, Some(N as f64 * 300.0));
+
+        let reconciled = reconcile_frame_set_nights(&ctx, set_id).expect("reconcile on open");
+        assert!(!reconciled.changed, "the nights generation stored are the derived ones");
+        let detail = get_frame_set_detail(&ctx, set_id).expect("detail on open");
+        let in_sessions: usize = detail
+            .nights
+            .iter()
+            .flat_map(|n| &n.sessions)
+            .map(|s| s.frames.len())
+            .sum();
+        assert_eq!(in_sessions, N as usize, "every light sits in a session of the set");
+        crate::api::calibration::get_calibration_hierarchy_for_frame_set(&ctx, set_id)
+            .expect("calibration hierarchy on open");
+        crate::api::analysis::get_analysis_for_frame_set(&ctx, set_id).expect("analysis on open");
+        crate::api::collab::get_frame_set_project_status(&ctx, set_id).expect("project status on open");
+        {
+            let conn = ctx.db.get().unwrap().conn();
+            crate::registration::db::get_frame_set_reference(&conn, set_id).expect("reference on open");
+        }
+
+        // Recalculate nights (the page's button) rewrites every night and session.
+        recalculate_frame_set_nights(&ctx, set_id).expect("recalculate nights");
+        let again = get_frame_set_detail(&ctx, set_id).expect("detail after recalculate");
+        let again_members: usize = again
+            .nights
+            .iter()
+            .flat_map(|n| &n.sessions)
+            .map(|s| s.frames.len())
+            .sum();
+        assert_eq!(again_members, N as usize);
     }
 
     /// A second run finds every LIGHT already in a set: no new sets, and the

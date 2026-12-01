@@ -868,12 +868,23 @@ pub fn list_for_project(conn: &Connection, project_id: &str) -> Result<Vec<Local
 /// `frame_uuid` is NOT in `keep` — an empty set deletes every replica row.
 /// NEVER deletes `origin = 'own'` rows (R12). Returns the number removed.
 pub fn delete_not_in(conn: &Connection, project_id: &str, keep: &HashSet<String>) -> Result<usize> {
+    // `keep` can hold every frame of a 160 000-frame project, so it is ONE bound
+    // parameter (a JSON array read by json_each), never one per uuid: NOT IN
+    // cannot be chunked, and a statement binding more than SQLite's limit fails
+    // to prepare (issue #29). The condition is an `AND` on `?2` or nothing.
     let condition = if keep.is_empty() {
-        String::new()
+        ""
     } else {
-        let placeholders = vec!["?"; keep.len()].join(", ");
-        format!(" AND frame_uuid NOT IN ({placeholders})")
+        " AND frame_uuid NOT IN (SELECT value FROM json_each(?2))"
     };
+    let keep_json = {
+        let uuids: Vec<&String> = keep.iter().collect();
+        crate::db::json_list(&uuids)
+    };
+    let mut binds: Vec<&dyn rusqlite::ToSql> = vec![&project_id];
+    if !keep.is_empty() {
+        binds.push(&keep_json);
+    }
     // The claim-rm reads/inserts and the delete itself run as one
     // transaction (fix round M1): a crash or a concurrent reader must never
     // observe the rows gone without their claims already dropped, or the
@@ -892,9 +903,8 @@ pub fn delete_not_in(conn: &Connection, project_id: &str, keep: &HashSet<String>
             "SELECT frame_uuid FROM project_frames_local \
              WHERE project_id = ?1 AND origin = 'replica' AND local_state IN ('held', 'own_held'){condition}"
         );
-        let params_iter = std::iter::once(project_id.to_string()).chain(keep.iter().cloned());
         let mut stmt = tx.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(params_iter), |r| r.get(0))?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(binds.iter().copied()), |r| r.get(0))?;
         rows.collect::<rusqlite::Result<_>>()?
     };
     for frame_uuid in &doomed {
@@ -908,8 +918,7 @@ pub fn delete_not_in(conn: &Connection, project_id: &str, keep: &HashSet<String>
     let sql = format!(
         "DELETE FROM project_frames_local WHERE project_id = ?1 AND origin = 'replica'{condition}"
     );
-    let params_iter = std::iter::once(project_id.to_string()).chain(keep.iter().cloned());
-    let removed = tx.execute(&sql, rusqlite::params_from_iter(params_iter))?;
+    let removed = tx.execute(&sql, rusqlite::params_from_iter(binds.iter().copied()))?;
     tx.commit()?;
     Ok(removed)
 }
@@ -3296,5 +3305,34 @@ mod tests {
             exportable(&get(&c, "p1", "own").unwrap().unwrap()),
             "export ignores own_staged"
         );
+    }
+
+    /// Issue #29 (C14): a manifest of more uuids than the lowered variable limit
+    /// is `keep`; NOT IN must still spare exactly those, and the claim of a
+    /// deleted held row still goes through the outbox.
+    #[test]
+    fn prune_with_a_keep_set_larger_than_the_variable_limit() {
+        let c = conn();
+        crate::db::test_support::lower_variable_limit(&c);
+        let uuids: Vec<String> = (0..1_500).map(|i| format!("u{i}")).collect();
+        {
+            let tx = c.unchecked_transaction().unwrap();
+            for u in &uuids {
+                upsert_from_manifest(&tx, "p1", &view(u, 1)).unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        set_landed(&c, "p1", "u1400", "/collab/m31/ann/u1400.fits", "100:1").unwrap();
+        let keep: HashSet<String> = uuids[..1_200].iter().cloned().collect();
+        let n = delete_not_in(&c, "p1", &keep).unwrap();
+        assert_eq!(n, 300, "exactly the rows outside keep");
+        assert_eq!(list_for_project(&c, "p1").unwrap().len(), 1_200);
+        assert!(get(&c, "p1", "u1199").unwrap().is_some());
+        assert!(get(&c, "p1", "u1200").unwrap().is_none());
+        use crate::db::collab_live::{outbox, ClaimOp};
+        let rows = outbox(&c, "p1").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].frame_uuid, "u1400");
+        assert_eq!(rows[0].op, ClaimOp::Remove);
     }
 }

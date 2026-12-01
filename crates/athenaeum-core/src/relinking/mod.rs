@@ -360,40 +360,34 @@ pub fn get_orphaned_file_details(
         return Ok(Vec::new());
     }
 
-    let placeholders = file_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-    let query = format!(
-        "SELECT f.id, f.path, f.filename, f.size, f.modified_at,
-                EXISTS(SELECT 1 FROM frames fr WHERE fr.file_id = f.id) as has_frame,
-                (SELECT fr.object FROM frames fr WHERE fr.file_id = f.id LIMIT 1) as object,
-                (SELECT fr.date_obs FROM frames fr WHERE fr.file_id = f.id LIMIT 1) as date_obs
-         FROM files f
-         WHERE f.id IN ({}) AND {}",
-        placeholders, NOT_ZIP_RESIDENT
-    );
-
-    let mut stmt = conn.prepare(&query)?;
-    let params: Vec<&dyn rusqlite::ToSql> = file_ids
-        .iter()
-        .map(|id| id as &dyn rusqlite::ToSql)
-        .collect();
-
-    let rows = stmt.query_map(params.as_slice(), |row| {
-        Ok(crate::models::OrphanedFile {
-            id: row.get(0)?,
-            path: row.get(1)?,
-            filename: row.get(2)?,
-            size: row.get(3)?,
-            modified_at: row.get(4)?,
-            has_frame: row.get::<_, i64>(5)? != 0,
-            object: row.get(6).ok(),
-            date_obs: row.get(7).ok(),
-        })
-    })?;
-
-    let mut orphaned_files = Vec::new();
-    for row in rows {
-        orphaned_files.push(row?);
-    }
+    // Chunks of MAX_BIND_PARAMS (issue #29); rows come back in file id order.
+    let orphaned_files = crate::db::query_in_chunks(
+        conn,
+        file_ids,
+        &[],
+        |list| {
+            format!(
+                "SELECT f.id, f.path, f.filename, f.size, f.modified_at,
+                        EXISTS(SELECT 1 FROM frames fr WHERE fr.file_id = f.id) as has_frame,
+                        (SELECT fr.object FROM frames fr WHERE fr.file_id = f.id LIMIT 1) as object,
+                        (SELECT fr.date_obs FROM frames fr WHERE fr.file_id = f.id LIMIT 1) as date_obs
+                 FROM files f
+                 WHERE f.id IN ({list}) AND {NOT_ZIP_RESIDENT} ORDER BY f.id"
+            )
+        },
+        |row| {
+            Ok(crate::models::OrphanedFile {
+                id: row.get(0)?,
+                path: row.get(1)?,
+                filename: row.get(2)?,
+                size: row.get(3)?,
+                modified_at: row.get(4)?,
+                has_frame: row.get::<_, i64>(5)? != 0,
+                object: row.get(6).ok(),
+                date_obs: row.get(7).ok(),
+            })
+        },
+    )?;
 
     Ok(orphaned_files)
 }
@@ -473,15 +467,13 @@ pub fn delete_orphaned_files(conn: &Connection, file_ids: &[i64]) -> Result<usiz
         return Ok(0);
     }
 
-    let placeholders = deletable.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-    let query = format!("DELETE FROM files WHERE id IN ({})", placeholders);
-
-    let params: Vec<&dyn rusqlite::ToSql> = deletable
-        .iter()
-        .map(|id| id as &dyn rusqlite::ToSql)
-        .collect();
-
-    let deleted = conn.execute(&query, params.as_slice())?;
+    // Chunks of MAX_BIND_PARAMS (issue #29). It was ONE statement, atomic by
+    // itself; the savepoint keeps the chunks atomic together.
+    let sp = crate::db::SavepointGuard::new(conn, "delete_orphaned_files")?;
+    let deleted = crate::db::exec_in_chunks(conn, &deletable, |list| {
+        format!("DELETE FROM files WHERE id IN ({list})")
+    })?;
+    sp.commit()?;
 
     Ok(deleted)
 }
@@ -843,5 +835,35 @@ mod tests {
             let left: i64 = conn.query_row("SELECT COUNT(*) FROM files", [], |r| r.get(0)).unwrap();
             assert_eq!(left, 2, "nothing was deleted");
         }
+    }
+
+    /// Issue #29: the orphan review and purge of more files than one statement may bind. The connection's
+    /// bound-parameter limit is lowered to 999; 1 500 orphans are described in id order and purged.
+    #[test]
+    fn orphan_details_and_purge_chunk_more_files_than_the_variable_limit() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::schema::init_db(&conn).unwrap();
+        crate::db::test_support::lower_variable_limit(&conn);
+        let seeded = crate::db::test_support::seed_frames(&conn, "/orphans/", 1_500);
+        let file_ids: Vec<i64> = seeded.iter().map(|f| f.0).collect();
+        // One more file that stays: it is not in the list.
+        conn.execute(
+            "INSERT INTO files (path, filename, size, modified_at, format)
+             VALUES ('/keep/k.fits', 'k.fits', 1, '2026-01-01T00:00:00Z', 'FITS')",
+            [],
+        )
+        .unwrap();
+
+        let details = get_orphaned_file_details(&conn, &file_ids).unwrap();
+        let got: Vec<i64> = details.iter().map(|d| d.id).collect();
+        assert_eq!(got, file_ids, "every orphan once, in file id order");
+        assert!(details.iter().all(|d| d.has_frame));
+
+        let deleted = delete_orphaned_files(&conn, &file_ids).unwrap();
+        assert_eq!(deleted, 1_500);
+        let left: i64 = conn
+            .query_row("SELECT COUNT(*) FROM files", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(left, 1, "only the file outside the list is left");
     }
 }

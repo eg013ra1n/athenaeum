@@ -16,6 +16,8 @@ pub mod collab_live;
 pub mod collab_prepare;
 pub mod collab_sessions;
 pub mod stacking;
+#[cfg(test)]
+pub(crate) mod test_support;
 
 pub use schema::*;
 pub use operations::*;
@@ -209,6 +211,22 @@ impl Database {
             }
         }
         Ok(conn)
+    }
+
+    /// A catalog whose every pooled connection runs with the bound-parameter
+    /// limit of [`test_support::lower_variable_limit`], so a test of a whole
+    /// API path (a `ServiceContext`) needs ~1 500 rows to prove what 32 766 would.
+    #[cfg(test)]
+    pub(crate) fn new_for_test_with_lowered_variable_limit(path: PathBuf) -> Result<Self> {
+        #[derive(Debug)]
+        struct LowerLimit;
+        impl r2d2::CustomizeConnection<Connection, rusqlite::Error> for LowerLimit {
+            fn on_acquire(&self, conn: &mut Connection) -> std::result::Result<(), rusqlite::Error> {
+                test_support::lower_variable_limit(conn);
+                Ok(())
+            }
+        }
+        Self::with_pool(path, Pool::builder().max_size(8).connection_customizer(Box::new(LowerLimit)))
     }
 
     /// Get the database file path.

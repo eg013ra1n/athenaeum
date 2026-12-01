@@ -5,6 +5,7 @@ use rusqlite::Connection;
 use chrono::{DateTime, Utc};
 
 use crate::coordinates::{spherical_mean, format_ra_sexagesimal, format_dec_sexagesimal};
+use crate::db::query_in_chunks;
 use crate::models::Frame;
 
 /// Calculated metadata for a frame set
@@ -150,28 +151,26 @@ pub fn calculate_metadata_from_frame_ids(
         });
     }
 
-    // Build the query to get all frames
-    let placeholders = frame_ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
-    let query = format!(
-        "SELECT fr.id, fr.file_id, fr.object, fr.date_obs, fr.telescop, fr.instrume,
-                fr.exptime, fr.filter, fr.imagetyp, fr.is_master, fr.gain, fr.offset, fr.binning,
-                fr.xbinning, fr.ybinning, fr.ccd_temp, fr.set_temp, fr.focallen,
-                fr.xpixsz, fr.ypixsz, fr.naxis1, fr.naxis2, fr.ra, fr.dec, fr.sitelat, fr.lat_obs,
-                fr.sitelong, fr.long_obs, fr.objctra, fr.objctdec, fr.override, fr.rotation,
-                fr.uuid, fr.updated_at
-         FROM frames fr
-         WHERE fr.id IN ({})",
-        placeholders
-    );
-
-    let mut stmt = conn.prepare(&query)?;
-    let params: Vec<&dyn rusqlite::ToSql> = frame_ids
-        .iter()
-        .map(|id| id as &dyn rusqlite::ToSql)
-        .collect();
-
-    let frames: Vec<Frame> = stmt
-        .query_map(&params[..], |row| {
+    // Both statements run per chunk of ids (issue #29: one `IN` over a 160 000
+    // light cluster failed to prepare, "too many SQL variables"). Neither has an
+    // `ORDER BY` or a `LIMIT`, so the chunks' rows are simply concatenated.
+    let mut frames: Vec<Frame> = query_in_chunks(
+        conn,
+        frame_ids,
+        &[],
+        |placeholders| {
+            format!(
+                "SELECT fr.id, fr.file_id, fr.object, fr.date_obs, fr.telescop, fr.instrume,
+                        fr.exptime, fr.filter, fr.imagetyp, fr.is_master, fr.gain, fr.offset, fr.binning,
+                        fr.xbinning, fr.ybinning, fr.ccd_temp, fr.set_temp, fr.focallen,
+                        fr.xpixsz, fr.ypixsz, fr.naxis1, fr.naxis2, fr.ra, fr.dec, fr.sitelat, fr.lat_obs,
+                        fr.sitelong, fr.long_obs, fr.objctra, fr.objctdec, fr.override, fr.rotation,
+                        fr.uuid, fr.updated_at
+                 FROM frames fr
+                 WHERE fr.id IN ({placeholders})"
+            )
+        },
+        |row| {
             let date_obs_str: Option<String> = row.get(3)?;
             let date_obs = date_obs_str.and_then(|s| DateTime::parse_from_rfc3339(&s).ok())
                 .map(|dt| dt.with_timezone(&Utc));
@@ -220,22 +219,30 @@ pub fn calculate_metadata_from_frame_ids(
                 uuid: row.get(32)?,
                 updated_at: row.get(33)?,
             })
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
+        },
+    )?;
+    // The rotation mean sums sin/cos in list order, so the merged frames go in
+    // id order: the same float on every run, whatever the chunking.
+    frames.sort_by_key(|f| f.id);
 
     // Which lights are solved by Athenaeum and which are in the Black Hole.
-    let flag_query = format!(
-        "SELECT fr.id,
-                EXISTS (SELECT 1 FROM plate_solves ps WHERE ps.frame_id = fr.id),
-                NOT {}
-         FROM frames fr WHERE fr.id IN ({})",
-        crate::db::file_not_in_black_hole_sql("fr.file_id"),
-        placeholders
-    );
-    let mut flag_stmt = conn.prepare(&flag_query)?;
-    let flags: HashMap<i64, (bool, bool)> = flag_stmt
-        .query_map(&params[..], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?
-        .collect::<Result<_, _>>()?;
+    let flags: HashMap<i64, (bool, bool)> = query_in_chunks(
+        conn,
+        frame_ids,
+        &[],
+        |placeholders| {
+            format!(
+                "SELECT fr.id,
+                        EXISTS (SELECT 1 FROM plate_solves ps WHERE ps.frame_id = fr.id),
+                        NOT {}
+                 FROM frames fr WHERE fr.id IN ({placeholders})",
+                crate::db::file_not_in_black_hole_sql("fr.file_id"),
+            )
+        },
+        |row| Ok((row.get::<_, i64>(0)?, (row.get(1)?, row.get(2)?))),
+    )?
+    .into_iter()
+    .collect();
 
     metadata_from_frames(&frames, &flags)
 }
@@ -492,5 +499,76 @@ mod tests {
         assert!(rotation_stats(&[]).is_none());
         assert!(rotation_stats(&[0.0, 180.0]).is_none(), "opposite angles have no mean");
     }
-}
 
+    /// Seed `n` LIGHT frames at one pointing, one minute apart from
+    /// 2026-03-05T20:00:00Z, 300 s each; ids 1..=n. One transaction.
+    fn seed_lights(conn: &Connection, n: i64) {
+        conn.execute_batch("BEGIN").unwrap();
+        {
+            let mut file = conn
+                .prepare(
+                    "INSERT INTO files (id, path, filename, size, modified_at, format)
+                     VALUES (?1, ?2, ?3, 1024, '2026-01-01T00:00:00Z', 'FITS')",
+                )
+                .unwrap();
+            let mut frame = conn
+                .prepare(
+                    "INSERT INTO frames (id, file_id, object, date_obs, imagetyp, exptime, ra, dec, rotation)
+                     VALUES (?1, ?1, 'M31', ?2, 'Light', 300.0, 10.0, 41.0, 12.5)",
+                )
+                .unwrap();
+            let start = Utc.with_ymd_and_hms(2026, 3, 5, 20, 0, 0).unwrap();
+            for id in 1..=n {
+                file.execute(rusqlite::params![id, format!("/t/{id}.fits"), format!("{id}.fits")])
+                    .unwrap();
+                let at = start + chrono::Duration::minutes(id - 1);
+                frame.execute(rusqlite::params![id, at.to_rfc3339()]).unwrap();
+            }
+        }
+        conn.execute_batch("COMMIT").unwrap();
+    }
+
+    fn catalog() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::register_math_functions(&conn).unwrap();
+        crate::db::schema::init_db(&conn).unwrap();
+        conn
+    }
+
+    /// Issue #29: one cluster of more than 32 766 frames made the single `IN (…)`
+    /// fail to prepare ("too many SQL variables"). No lowered limit here: this
+    /// is the production number, 33 000 ids through both statements.
+    #[test]
+    fn metadata_of_more_than_the_variable_limit_of_frame_ids() {
+        let conn = catalog();
+        seed_lights(&conn, 33_000);
+        let ids: Vec<i64> = (1..=33_000).collect();
+
+        let m = calculate_metadata_from_frame_ids(&ids, &conn).unwrap();
+
+        assert_eq!(m.total_exp_time, Some(33_000.0 * 300.0));
+        assert_eq!(m.pointing_frames, 33_000);
+        assert!(!m.pointing_solved);
+        let start = Utc.with_ymd_and_hms(2026, 3, 5, 20, 0, 0).unwrap();
+        let end = start + chrono::Duration::minutes(32_999);
+        assert_eq!(m.date_obs_start, Some(start.to_rfc3339()));
+        assert_eq!(m.date_obs_end, Some(end.to_rfc3339()));
+        assert!((m.avg_rotation.unwrap() - 12.5).abs() < 1e-6);
+    }
+
+    /// The same path under the lowered limit (the class guard): 2 500 ids span
+    /// three chunks, and a repeated id counts once.
+    #[test]
+    fn metadata_chunks_stay_under_a_lowered_variable_limit() {
+        let conn = catalog();
+        crate::db::test_support::lower_variable_limit(&conn);
+        seed_lights(&conn, 2_500);
+        let mut ids: Vec<i64> = (1..=2_500).collect();
+        ids.push(7); // a repeat, in another chunk than its first use
+
+        let m = calculate_metadata_from_frame_ids(&ids, &conn).unwrap();
+
+        assert_eq!(m.total_exp_time, Some(2_500.0 * 300.0));
+        assert_eq!(m.pointing_frames, 2_500);
+    }
+}

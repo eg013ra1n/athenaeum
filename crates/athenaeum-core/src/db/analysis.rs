@@ -226,9 +226,15 @@ pub fn get_frame_analyses_by_ids(
         return Ok(Vec::new());
     }
 
-    let placeholders: Vec<String> = frame_ids.iter().map(|_| "?".to_string()).collect();
-    let sql = format!(
-        "SELECT id, frame_id, file_id, stars_detected, median_fwhm, median_eccentricity,
+    // Chunked at MAX_BIND_PARAMS (issue #29): a whole Send selection or collab
+    // project is passed in. No ORDER BY, so the chunks concatenate.
+    super::query_in_chunks(
+        conn,
+        frame_ids,
+        &[],
+        |placeholders| {
+            format!(
+                "SELECT id, frame_id, file_id, stars_detected, median_fwhm, median_eccentricity,
                 median_snr, median_hfr, frame_snr, snr_weight, psf_signal,
                 background, noise, detection_threshold, width, height,
                 source_channels, trail_r_squared, possibly_trailed,
@@ -236,22 +242,11 @@ pub fn get_frame_analyses_by_ids(
                 measure_version, stars_refused, frame_verdict,
                 zero_point, zp_stars, zp_sigma, zp_version, zp_catalog,
                 zp_refusal, zp_list_stars, zp_window_bright, zp_window_slope
-         FROM frame_analysis WHERE frame_id IN ({})",
-        placeholders.join(", ")
-    );
-
-    let mut stmt = conn.prepare(&sql)?;
-    let params: Vec<&dyn rusqlite::types::ToSql> = frame_ids
-        .iter()
-        .map(|id| id as &dyn rusqlite::types::ToSql)
-        .collect();
-    let rows = stmt.query_map(params.as_slice(), row_to_analysis)?;
-
-    let mut results = Vec::new();
-    for row in rows {
-        results.push(row?);
-    }
-    Ok(results)
+         FROM frame_analysis WHERE frame_id IN ({placeholders})"
+            )
+        },
+        row_to_analysis,
+    )
 }
 
 /// Get all analyses for frames belonging to a frame set.
@@ -965,5 +960,24 @@ mod tests {
         assert_eq!(zp_row(&get_frame_analysis(&conn, frame_id).unwrap().unwrap()), NO_ZP);
         // No analysis row is a no-op.
         clear_zero_point(&conn, frame_id + 1).unwrap();
+    }
+
+    /// Issue #29: a whole Send selection or collab project is passed in; the list
+    /// is chunked, so more ids than the lowered limit still return every row once.
+    #[test]
+    fn get_frame_analyses_by_ids_chunks_more_ids_than_the_variable_limit() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_db(&conn).unwrap();
+        crate::db::test_support::lower_variable_limit(&conn);
+        let frames = crate::db::test_support::seed_frames(&conn, "/an/", 1_500);
+        for (file_id, frame_id) in &frames {
+            upsert_frame_analysis(&conn, &analysis(*frame_id, *file_id)).unwrap();
+        }
+        let mut ids: Vec<i64> = frames.iter().map(|f| f.1).collect();
+        ids.push(ids[0]); // a repeated id is still one row, as with one IN list
+        let got = get_frame_analyses_by_ids(&conn, &ids).unwrap();
+        assert_eq!(got.len(), 1_500);
+        let distinct: std::collections::BTreeSet<i64> = got.iter().map(|a| a.frame_id).collect();
+        assert_eq!(distinct.len(), 1_500);
     }
 }

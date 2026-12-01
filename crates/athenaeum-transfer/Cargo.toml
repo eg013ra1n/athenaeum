@@ -41,6 +41,8 @@ test-support = ["athenaeum-net/test-support"]
 # crate is built alone.
 athenaeum-net = { path = "../athenaeum-net", features = ["test-support"] }
 tempfile = "3"
+# `Connection::set_limit`: the issue #29 test lowers the bound-parameter limit so ~1 500 rows prove what 33 000 would.
+rusqlite = { version = "0.40", features = ["bundled", "limits"] }
 tokio = { version = "1", features = ["net", "test-util"] }
 # The log-target tests capture events with a layer.
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }

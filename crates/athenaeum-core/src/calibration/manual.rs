@@ -28,16 +28,56 @@ pub fn synthesize_frame_for_lights(conn: &Connection, frame_ids: &[i64]) -> Resu
         return Err(anyhow!("No frame IDs provided"));
     }
 
-    let placeholders: Vec<String> = frame_ids.iter().map(|_| "?".to_string()).collect();
-    let sql = format!(
-        "SELECT instrume, binning, gain, offset, filter, ccd_temp, exptime, focallen, telescop, date_obs, id, file_id, naxis1, naxis2
-         FROM frames WHERE id IN ({}) ORDER BY id",
-        placeholders.join(", ")
-    );
-
-    let mut stmt = conn.prepare(&sql).context("preparing frame lookup")?;
-    let params: Vec<&dyn rusqlite::ToSql> = frame_ids.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
-    let mut rows = stmt.query(params.as_slice()).context("querying frames")?;
+    // Chunks of MAX_BIND_PARAMS (issue #29): a whole frame set can be selected.
+    // The ids are sorted and de-duplicated by the helper and each chunk is
+    // `ORDER BY id`, so the merged rows come back in id order exactly as the
+    // one statement returned them (the size tie-break below depends on it).
+    struct LightRow {
+        instrume: Option<String>,
+        binning: Option<String>,
+        gain: Option<f64>,
+        offset: Option<f64>,
+        filter: Option<String>,
+        temp: Option<f64>,
+        exptime: Option<f64>,
+        focallen: Option<f64>,
+        telescop: Option<String>,
+        date_obs: Option<String>,
+        frame_id: i64,
+        file_id: i64,
+        size: Option<(i32, i32)>,
+    }
+    let light_rows = crate::db::query_in_chunks(
+        conn,
+        frame_ids,
+        &[],
+        |list| {
+            format!(
+                "SELECT instrume, binning, gain, offset, filter, ccd_temp, exptime, focallen, telescop, date_obs, id, file_id, naxis1, naxis2
+                 FROM frames WHERE id IN ({list}) ORDER BY id"
+            )
+        },
+        |row| {
+            Ok(LightRow {
+                instrume: row.get(0).ok(),
+                binning: row.get(1).ok(),
+                gain: row.get(2).ok(),
+                offset: row.get(3).ok(),
+                filter: row.get(4).ok(),
+                temp: row.get::<_, Option<f64>>(5).ok().flatten(),
+                exptime: row.get::<_, Option<f64>>(6).ok().flatten(),
+                focallen: row.get(7).ok(),
+                telescop: row.get(8).ok(),
+                date_obs: row.get::<_, Option<String>>(9).ok().flatten(),
+                frame_id: row.get::<_, i64>(10)?,
+                file_id: row.get::<_, i64>(11)?,
+                size: row
+                    .get::<_, Option<i32>>(12)?
+                    .zip(row.get::<_, Option<i32>>(13)?),
+            })
+        },
+    )
+    .context("querying frames")?;
 
     let mut instrumes: Vec<Option<String>> = Vec::new();
     let mut binnings: Vec<Option<String>> = Vec::new();
@@ -51,23 +91,22 @@ pub fn synthesize_frame_for_lights(conn: &Connection, frame_ids: &[i64]) -> Resu
     let mut earliest_date: Option<String> = None;
     let mut sized: Vec<(i64, i64, Option<(i32, i32)>)> = Vec::new();
 
-    while let Some(row) = rows.next().context("reading frame row")? {
-        instrumes.push(row.get(0).ok());
-        binnings.push(row.get(1).ok());
-        gains.push(row.get(2).ok());
-        offsets.push(row.get(3).ok());
-        filters.push(row.get(4).ok());
-        if let Ok(Some(t)) = row.get::<_, Option<f64>>(5) { temps.push(t); }
-        if let Ok(Some(e)) = row.get::<_, Option<f64>>(6) { exptimes.push(e); }
-        focallens.push(row.get(7).ok());
-        telescops.push(row.get(8).ok());
-        sized.push((
-            row.get::<_, i64>(10)?,
-            row.get::<_, i64>(11)?,
-            row.get::<_, Option<i32>>(12)?
-                .zip(row.get::<_, Option<i32>>(13)?),
-        ));
-        if let Ok(Some(d)) = row.get::<_, Option<String>>(9) {
+    for r in light_rows {
+        instrumes.push(r.instrume);
+        binnings.push(r.binning);
+        gains.push(r.gain);
+        offsets.push(r.offset);
+        filters.push(r.filter);
+        if let Some(t) = r.temp {
+            temps.push(t);
+        }
+        if let Some(e) = r.exptime {
+            exptimes.push(e);
+        }
+        focallens.push(r.focallen);
+        telescops.push(r.telescop);
+        sized.push((r.frame_id, r.file_id, r.size));
+        if let Some(d) = r.date_obs {
             earliest_date = match earliest_date.take() {
                 Some(prev) if prev <= d => Some(prev),
                 _ => Some(d),

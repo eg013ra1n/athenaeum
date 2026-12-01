@@ -202,35 +202,28 @@ pub fn clear_manual_override(
         return Ok(0);
     }
 
-    let placeholders: Vec<String> = frame_ids.iter().map(|_| "?".to_string()).collect();
-
-    let sql = match calibration_type {
-        Some(_) => format!(
-            "DELETE FROM calibration_set_to_frames
-             WHERE source_id IN ({}) AND source_type = 'frame'
-             AND calibration_type = ?{} AND is_manual_override = 1",
-            placeholders.join(", "),
-            frame_ids.len() + 1
-        ),
-        None => format!(
-            "DELETE FROM calibration_set_to_frames
-             WHERE source_id IN ({}) AND source_type = 'frame' AND is_manual_override = 1",
-            placeholders.join(", ")
-        ),
-    };
-
-    let mut params: Vec<Box<dyn rusqlite::ToSql>> = frame_ids
-        .iter()
-        .map(|id| Box::new(*id) as Box<dyn rusqlite::ToSql>)
-        .collect();
-
-    if let Some(ct) = calibration_type {
-        params.push(Box::new(ct.to_string()));
-    }
-
-    let param_refs: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-
-    conn.execute(&sql, param_refs.as_slice())
+    // Chunked at MAX_BIND_PARAMS (issue #29). It was ONE statement, atomic by
+    // itself; the savepoint keeps the chunks atomic together (nest-safe, so a
+    // caller already in a transaction is fine).
+    // The optional type binds first (`?1`), so the chunk shrinks by one.
+    let sp = super::SavepointGuard::new(conn, "clear_manual_override")?;
+    let deleted = match calibration_type {
+        Some(ct) => super::exec_in_chunks_with(conn, frame_ids, &[&ct], |list| {
+            format!(
+                "DELETE FROM calibration_set_to_frames
+             WHERE calibration_type = ? AND source_id IN ({list})
+             AND source_type = 'frame' AND is_manual_override = 1"
+            )
+        }),
+        None => super::exec_in_chunks(conn, frame_ids, |list| {
+            format!(
+                "DELETE FROM calibration_set_to_frames
+             WHERE source_id IN ({list}) AND source_type = 'frame' AND is_manual_override = 1"
+            )
+        }),
+    }?;
+    sp.commit()?;
+    Ok(deleted)
 }
 
 /// Delete every link of the given types on these light frames, auto-matched
@@ -506,25 +499,25 @@ pub fn frame_set_ids_for_frames(conn: &Connection, frame_ids: &[i64]) -> Result<
     if frame_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let placeholders: Vec<String> = frame_ids.iter().map(|_| "?".to_string()).collect();
-    let sql = format!(
-        "SELECT DISTINCT n.frames_set_id
+    // Chunked at MAX_BIND_PARAMS (issue #29); the DISTINCT is redone across
+    // chunks with a set, and the result comes back sorted.
+    let ids = super::query_in_chunks(
+        conn,
+        frame_ids,
+        &[],
+        |placeholders| {
+            format!(
+                "SELECT DISTINCT n.frames_set_id
            FROM session_members sm
            JOIN sessions s ON s.id = sm.session_id
            JOIN imaging_nights n ON n.id = s.imaging_night_id
-          WHERE sm.frame_id IN ({})",
-        placeholders.join(", ")
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let params: Vec<Box<dyn rusqlite::ToSql>> = frame_ids
-        .iter()
-        .map(|id| Box::new(*id) as Box<dyn rusqlite::ToSql>)
-        .collect();
-    let param_refs: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-    let ids = stmt
-        .query_map(param_refs.as_slice(), |row| row.get(0))?
-        .collect::<Result<Vec<i64>>>()?;
-    Ok(ids)
+          WHERE sm.frame_id IN ({placeholders})"
+            )
+        },
+        |row| row.get::<_, i64>(0),
+    )?;
+    let distinct: std::collections::BTreeSet<i64> = ids.into_iter().collect();
+    Ok(distinct.into_iter().collect())
 }
 
 pub fn link_exists(
@@ -2154,6 +2147,75 @@ mod tests {
         let deleted = clear_manual_override(&conn, &[1], None).unwrap();
         assert_eq!(deleted, 0);
         assert_eq!(get_links_for_frame(&conn, 1).unwrap().len(), 1);
+    }
+
+    /// Issue #29 (C12/C13): more ids than the lowered variable limit.
+    #[test]
+    fn clear_manual_override_chunks_and_keeps_the_type_filter() {
+        let conn = create_test_db();
+        crate::db::test_support::lower_variable_limit(&conn);
+        insert_test_calibration_set(&conn, 10);
+        let ids: Vec<i64> = (1..=1_500).collect();
+        {
+            let tx = conn.unchecked_transaction().unwrap();
+            for id in &ids {
+                // Every frame: a manual Dark link, and an auto-matched Flat link.
+                tx.execute(
+                    "INSERT INTO calibration_set_to_frames
+                       (source_id, source_type, calibration_set_id, calibration_type, is_manual_override)
+                     VALUES (?1, 'frame', 10, 'Dark', 1), (?1, 'frame', 10, 'Flat', 0)",
+                    [id],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        let n = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        // A type that matches nothing manual: nothing is cleared.
+        assert_eq!(clear_manual_override(&conn, &ids, Some("Flat")).unwrap(), 0);
+        assert_eq!(n("SELECT COUNT(*) FROM calibration_set_to_frames"), 3_000);
+        assert_eq!(clear_manual_override(&conn, &ids, Some("Dark")).unwrap(), 1_500);
+        assert_eq!(n("SELECT COUNT(*) FROM calibration_set_to_frames WHERE calibration_type = 'Dark'"), 0);
+        assert_eq!(n("SELECT COUNT(*) FROM calibration_set_to_frames WHERE calibration_type = 'Flat'"), 1_500);
+        // No type: every remaining manual link goes (there is none left).
+        assert_eq!(clear_manual_override(&conn, &ids, None).unwrap(), 0);
+    }
+
+    #[test]
+    fn frame_set_ids_for_frames_dedups_across_chunks() {
+        let conn = create_test_db();
+        crate::db::test_support::lower_variable_limit(&conn);
+        let frames = crate::db::test_support::seed_frames(&conn, "/fs/", 1_500);
+        let ids: Vec<i64> = frames.iter().map(|f| f.1).collect();
+        // Two frame sets; set 1 holds the first 1 200 frames (spans both chunks),
+        // set 2 the last 300; one night each.
+        {
+            let tx = conn.unchecked_transaction().unwrap();
+            for (set, range) in [(1_i64, 0..1_200), (2_i64, 1_200..1_500)] {
+                tx.execute("INSERT INTO frames_set (id, name) VALUES (?1, 'S')", [set]).unwrap();
+                tx.execute(
+                    "INSERT INTO imaging_nights (id, frames_set_id, start_time, end_time)
+                     VALUES (?1, ?1, '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z')",
+                    [set],
+                )
+                .unwrap();
+                tx.execute(
+                    "INSERT INTO sessions (id, imaging_night_id, instrume) VALUES (?1, ?1, 'CamA')",
+                    [set],
+                )
+                .unwrap();
+                for id in &ids[range] {
+                    tx.execute(
+                        "INSERT INTO session_members (session_id, frame_id) VALUES (?1, ?2)",
+                        rusqlite::params![set, id],
+                    )
+                    .unwrap();
+                }
+            }
+            tx.commit().unwrap();
+        }
+        assert_eq!(frame_set_ids_for_frames(&conn, &ids).unwrap(), vec![1, 2]);
+        assert_eq!(frame_set_ids_for_frames(&conn, &ids[..1_100]).unwrap(), vec![1]);
     }
 }
 

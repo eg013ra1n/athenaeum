@@ -649,21 +649,21 @@ pub fn project_ids_for_sets(conn: &Connection, set_ids: &[i64]) -> Result<Vec<St
     if set_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let placeholders: Vec<String> = set_ids.iter().map(|_| "?".to_string()).collect();
-    let sql = format!(
-        "SELECT DISTINCT project_id FROM project_links WHERE frames_set_id IN ({})",
-        placeholders.join(", ")
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let params: Vec<Box<dyn rusqlite::ToSql>> = set_ids
-        .iter()
-        .map(|id| Box::new(*id) as Box<dyn rusqlite::ToSql>)
-        .collect();
-    let param_refs: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-    let ids = stmt
-        .query_map(param_refs.as_slice(), |r| r.get(0))?
-        .collect::<rusqlite::Result<Vec<String>>>()?;
-    Ok(ids)
+    // Chunked at MAX_BIND_PARAMS (issue #29); the DISTINCT is redone across
+    // chunks with a set, and the result comes back sorted.
+    let ids = super::query_in_chunks(
+        conn,
+        set_ids,
+        &[],
+        |placeholders| {
+            format!(
+                "SELECT DISTINCT project_id FROM project_links WHERE frames_set_id IN ({placeholders})"
+            )
+        },
+        |r| r.get::<_, String>(0),
+    )?;
+    let distinct: std::collections::BTreeSet<String> = ids.into_iter().collect();
+    Ok(distinct.into_iter().collect())
 }
 
 /// Record a "publish as project" intent for a set (its target RA/Dec captured at
@@ -1383,5 +1383,27 @@ pub(crate) mod tests {
         let db = crate::db::Database::new(tmp.path().join("c.db")).unwrap();
         let conn = db.conn();
         assert!(!frames_set_attested(&conn, 9999).unwrap());
+    }
+
+    /// Issue #29 (C15): more set ids than the lowered variable limit; the
+    /// DISTINCT holds across chunks.
+    #[test]
+    fn project_ids_for_sets_dedups_across_chunks() {
+        let conn = test_conn();
+        crate::db::test_support::lower_variable_limit(&conn);
+        {
+            let tx = conn.unchecked_transaction().unwrap();
+            for id in 1..=1_500_i64 {
+                tx.execute("INSERT INTO frames_set (id, name) VALUES (?1, 'S')", [id]).unwrap();
+                // Two projects, both linked from sets in both chunks.
+                link_set(&tx, if id % 2 == 0 { "p-even" } else { "p-odd" }, id).unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        let set_ids: Vec<i64> = (1..=1_500).collect();
+        assert_eq!(
+            project_ids_for_sets(&conn, &set_ids).unwrap(),
+            vec!["p-even".to_string(), "p-odd".to_string()]
+        );
     }
 }
