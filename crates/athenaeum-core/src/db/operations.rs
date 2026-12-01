@@ -404,13 +404,13 @@ pub fn frame_is_used_copy_sql(set_id_expr: &str) -> String {
 pub(crate) const MAX_BIND_PARAMS: usize = 900;
 
 /// Render `?,?,…` for a chunk.
-fn bind_placeholders(n: usize) -> String {
+pub(crate) fn bind_placeholders(n: usize) -> String {
     std::iter::repeat("?").take(n).collect::<Vec<_>>().join(",")
 }
 
 /// Collect the i64 first column of `build_sql` run once per chunk of `ids`.
 /// `build_sql` receives that chunk's placeholder list.
-fn select_ids_in_chunks(
+pub(crate) fn select_ids_in_chunks(
     conn: &Connection,
     ids: &[i64],
     build_sql: impl Fn(&str) -> String,
@@ -428,7 +428,7 @@ fn select_ids_in_chunks(
 }
 
 /// Run `build_sql` once per chunk of `ids`, returning the total rows affected.
-fn exec_in_chunks(
+pub(crate) fn exec_in_chunks(
     conn: &Connection,
     ids: &[i64],
     build_sql: impl Fn(&str) -> String,
@@ -439,6 +439,47 @@ fn exec_in_chunks(
         affected += conn.execute(&sql, rusqlite::params_from_iter(chunk.iter()))?;
     }
     Ok(affected)
+}
+
+/// Run a row-mapping `SELECT … IN (…)` once per chunk of `ids` and collect
+/// every mapped row, in chunk order (the caller merges or sorts: an `ORDER BY`,
+/// `LIMIT`, `GROUP BY` or aggregate of the one-statement form does not survive
+/// chunking by itself).
+///
+/// `extra_params` are the statement's other bound values; they are bound first,
+/// as `?1..?k`, and `build_sql` must place them ahead of the list it receives
+/// (`"… WHERE x = ? AND id IN ({list})"`). The chunk is shrunk by their count so
+/// one execution never binds more than [`MAX_BIND_PARAMS`].
+///
+/// `ids` is sorted and de-duplicated first, so a repeated id yields its row once,
+/// as one `IN` list does, even when the repeats would land in different chunks.
+/// This is for a list bound ONCE in the statement; a statement that binds the
+/// list twice or more chunks by `MAX_BIND_PARAMS / times` by hand.
+pub(crate) fn query_in_chunks<T>(
+    conn: &Connection,
+    ids: &[i64],
+    extra_params: &[&dyn rusqlite::ToSql],
+    build_sql: impl Fn(&str) -> String,
+    mut map_row: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+) -> rusqlite::Result<Vec<T>> {
+    let chunk_len = MAX_BIND_PARAMS.saturating_sub(extra_params.len()).max(1);
+    let mut unique = ids.to_vec();
+    unique.sort_unstable();
+    unique.dedup();
+    let mut out = Vec::new();
+    for chunk in unique.chunks(chunk_len) {
+        let sql = build_sql(&bind_placeholders(chunk.len()));
+        let mut stmt = conn.prepare(&sql)?;
+        let params = extra_params
+            .iter()
+            .copied()
+            .chain(chunk.iter().map(|id| id as &dyn rusqlite::ToSql));
+        let rows = stmt.query_map(rusqlite::params_from_iter(params), &mut map_row)?;
+        for r in rows {
+            out.push(r?);
+        }
+    }
+    Ok(out)
 }
 
 /// RAII savepoint: nest-safe transaction scope over a shared `&Connection`.
@@ -3338,33 +3379,36 @@ pub fn get_frames_with_files_by_ids(
         return Ok(Vec::new());
     }
 
-    // Build the query with placeholders for each ID
-    let placeholders = frame_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-    let query = format!(
-        "SELECT {select}
-         FROM frames fr
-         JOIN files f ON fr.file_id = f.id
-         WHERE fr.id IN ({placeholders})
-         ORDER BY fr.date_obs ASC",
-        select = FILE_FRAME_SELECT,
-        placeholders = placeholders,
-    );
-
-    let mut stmt = conn.prepare(&query)?;
-
-    // Convert frame_ids to params
-    let params_vec: Vec<&dyn rusqlite::ToSql> = frame_ids
-        .iter()
-        .map(|id| id as &dyn rusqlite::ToSql)
-        .collect();
-
-    let results = stmt.query_map(params_vec.as_slice(), |row| {
-        let file_id: i64 = row.get(0)?;
-        let (file, frame) = map_file_frame_row(row)?;
-        Ok((file_id, file, require_joined_frame(frame)?))
-    })?;
-
-    results.collect()
+    // Chunked under the bound-parameter limit (issue #29). The `ORDER BY` of the
+    // one-statement form does not survive chunking, so every row carries its raw
+    // `fr.date_obs` text and the merged rows are sorted by the same key (SQLite
+    // text order, NULLs first as in `ASC`) with the frame id as the tie-break.
+    let mut rows: Vec<(Option<String>, i64, (i64, crate::models::File, crate::models::Frame))> =
+        query_in_chunks(
+            conn,
+            frame_ids,
+            &[],
+            |placeholders| {
+                format!(
+                    "SELECT {select}
+                     FROM frames fr
+                     JOIN files f ON fr.file_id = f.id
+                     WHERE fr.id IN ({placeholders})",
+                    select = FILE_FRAME_SELECT,
+                    placeholders = placeholders,
+                )
+            },
+            |row| {
+                let raw_date_obs: Option<String> = row.get(13)?;
+                let file_id: i64 = row.get(0)?;
+                let (file, frame) = map_file_frame_row(row)?;
+                let frame = require_joined_frame(frame)?;
+                let frame_id = frame.id.unwrap_or(0);
+                Ok((raw_date_obs, frame_id, (file_id, file, frame)))
+            },
+        )?;
+    rows.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    Ok(rows.into_iter().map(|(_, _, row)| row).collect())
 }
 
 /// Load a `Frame` and its on-disk path from the DB for a given `frame_id`.

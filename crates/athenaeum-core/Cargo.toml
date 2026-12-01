@@ -215,7 +215,8 @@ tempfile = "3"
 # The `hips` golden test checks the HEALPix cell-centre table the sky chart ships against this reference.
 cdshealpix = "0.9"
 # `trace`: the statement counter of `catalog_query` tests (same rusqlite, one more feature in test builds only).
-rusqlite = { version = "0.40", features = ["trace"] }
+# `limits`: `db::test_support::lower_variable_limit` (issue #29), the guard that makes a statement binding more than 999 values fail in a test.
+rusqlite = { version = "0.40", features = ["trace", "limits"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 imageproc = { version = "0.27", default-features = false }
 # Mock HTTP server for the account hub-client tests (task B4).
