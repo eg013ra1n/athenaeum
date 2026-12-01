@@ -242,7 +242,9 @@ Two values are fixed in code, not in the dialog (my call):
     and barely changes the rotation.
   - Otherwise from the header (`frame_fov`'s header branch, and the header rotation).
   - No rotation known: the footprint is axis-aligned.
-- **Pixel scale:** the solve's `pixel_scale_arcsec`, else 206.265 · XPIXSZ · XBINNING / FOCALLEN.
+- **Pixel scale:** the solve's `pixel_scale_arcsec`, else 206.265 · XPIXSZ / FOCALLEN.
+  - Corrected 2026-12-01 at plan review: XPIXSZ already carries binning in this codebase (`plate_solve/hints.rs`).
+    Multiplying by XBINNING would put a bin-2 frame at twice its true scale.
 - **Focal length** for the range filter: FOCALLEN, including a solve-derived value.
 
 **Step 2 — scale groups.** Frames are grouped by pixel scale within ±10%, seeded from the most common scale. Each group
@@ -252,6 +254,13 @@ is searched on its own. This keeps the 1014 mm Western Veil apart from the 411 m
 
 - Within a scale group, intended pointings are clustered by the seed-and-grow single link that
   `clustering::cluster_frames` uses. The radius is 10% of the group's median short field side.
+- **One framing per core** (added 2026-12-01 at plan review).
+  - A pointing cluster is split by orientation: rotation modulo 180°, 15° tolerance.
+  - Frames with no rotation join the cluster's largest orientation group.
+  - A core's rotation is the axial mean (modulo 180°), so a meridian flip keeps its framing.
+  - A core's field is its own frames' median.
+  - Without this, `veil` (105°) and `veilanlea` (−1°) at one centre would average into a box at 52° that no frame
+    has. With it they are two cores, and step 4 joins them into one tile.
 - A core whose usable frames meet both `minFramesPerTile` and `minMinutesPerTile` seeds a tile. Other cores do not.
 
 **Step 4 — one region, one tile.** Seed cores are taken in order of usable exposure, largest first.
@@ -286,7 +295,10 @@ is searched on its own. This keeps the 1014 mm Western Veil apart from the 411 m
 
 **Step 6 — mosaics.**
 
-- Tiles are nodes; two tiles are linked when their anchor footprints overlap within `[overlapMinPct, overlapMaxPct]`.
+- Tiles are nodes; two tiles are linked when their anchor footprints overlap by at least `overlapMinPct`.
+  - Corrected 2026-12-01 at plan review: there is no upper bound here.
+  - Step 4 already keeps distinct tiles apart, and two tiles' anchors can overlap above `overlapMaxPct`. In Veil, the
+    `veilup` anchor overlaps `1-2` by about 54%; it is still a neighbour.
 - A connected group of two or more tiles is a candidate.
 - **A candidate that touches an existing mosaic is an extension instead.** That means a tile overlapping an existing
   tile of the same scale above the upper bound, or within the range.
@@ -739,9 +751,9 @@ app run on the copy through `ATHENAEUM_APP_DATA_DIR`. These are expectations; th
 
 - **Veil 411–414 mm** (objects #160 and #259):
   - one candidate, the 2×2 NINA grid `1-1 … 2-2` as tiles 1–4;
-  - the 2022 framings `veil`, `veilup`, `veilanlea` join the `1-1` tile, and `veildown` joins `2-1`;
+  - the 2022 framings `veil` and `veilanlea` join the `1-1` tile, `veilup` joins `1-1` or `1-2` (it lies between them), and `veildown` joins `2-1`;
   - the 2024 single frames are left out;
-  - neighbouring overlaps read about 35%.
+  - the four tiles are linked.
 - **Western Veil 1014 mm** is not in that candidate.
 - **QHY268M Heart + Soul** (#225): one two-tile candidate. Dismiss hides it; Restore shows it again.
 - **The focal range 400–420 mm** shows only the Veil candidate.
