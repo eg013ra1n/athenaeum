@@ -482,6 +482,48 @@ pub(crate) fn query_in_chunks<T>(
     Ok(out)
 }
 
+/// Run a write once per chunk of `ids` with the statement's own bound values
+/// first (`?1..?k`), returning the total rows affected. The chunk is shrunk by
+/// the count of `extra_params`, so one execution never binds more than
+/// [`MAX_BIND_PARAMS`]. `ids` is sorted and de-duplicated first (an `IN` list
+/// touches a row once, whichever chunk a repeated id would land in).
+pub(crate) fn exec_in_chunks_with(
+    conn: &Connection,
+    ids: &[i64],
+    extra_params: &[&dyn rusqlite::ToSql],
+    build_sql: impl Fn(&str) -> String,
+) -> rusqlite::Result<usize> {
+    let chunk_len = MAX_BIND_PARAMS.saturating_sub(extra_params.len()).max(1);
+    let mut unique = ids.to_vec();
+    unique.sort_unstable();
+    unique.dedup();
+    let mut affected = 0;
+    for chunk in unique.chunks(chunk_len) {
+        let sql = build_sql(&bind_placeholders(chunk.len()));
+        let params = extra_params
+            .iter()
+            .copied()
+            .chain(chunk.iter().map(|id| id as &dyn rusqlite::ToSql));
+        affected += conn.execute(&sql, rusqlite::params_from_iter(params))?;
+    }
+    Ok(affected)
+}
+
+/// Render a list as one JSON array string, to be bound as a SINGLE parameter
+/// and read back as `x IN (SELECT value FROM json_each(?N))` or
+/// `x NOT IN (SELECT value FROM json_each(?N))`.
+///
+/// Use this instead of chunking where a chunked merge would re-implement SQL in
+/// Rust: `NOT IN` (each chunk would exclude only itself), `COUNT(DISTINCT …)`,
+/// `GROUP BY` + `ORDER BY` + `LIMIT`, `MIN`/`MAX` per key, `DISTINCT` +
+/// `ORDER BY`. Any list length binds one parameter, so issue #29's "too many
+/// SQL variables" cannot occur, and the statement keeps its meaning. A plain
+/// list whose merge is a concatenation keeps [`query_in_chunks`] /
+/// [`exec_in_chunks`].
+pub(crate) fn json_list<T: serde::Serialize>(items: &[T]) -> String {
+    serde_json::to_string(items).expect("a slice of ids or strings serializes to JSON")
+}
+
 /// RAII savepoint: nest-safe transaction scope over a shared `&Connection`.
 /// `rusqlite::Connection::savepoint()` needs `&mut Connection`, which the
 /// pool only ever lends out as `&Connection` — so nest-safety here is done
@@ -864,47 +906,34 @@ pub fn delete_calibration_sets_for_root(conn: &Connection, root_id: i64) -> Resu
 
     // Explicit cascade delete for affected calibration sets
     if !affected_set_ids.is_empty() {
-        let placeholders: String = affected_set_ids
-            .iter()
-            .map(|_| "?")
-            .collect::<Vec<_>>()
-            .join(",");
-        let set_values: Vec<rusqlite::types::Value> = affected_set_ids
-            .iter()
-            .map(|id| rusqlite::types::Value::Integer(*id))
-            .collect();
-
+        // Every DELETE is chunked at MAX_BIND_PARAMS (issue #29), children first,
+        // inside the caller's savepoint (no transaction of its own).
         // calibration_set_frames
-        let sql = format!(
-            "DELETE FROM calibration_set_frames WHERE set_id IN ({})",
-            placeholders
-        );
-        conn.execute(&sql, rusqlite::params_from_iter(set_values.iter()))?;
+        exec_in_chunks(conn, &affected_set_ids, |list| {
+            format!("DELETE FROM calibration_set_frames WHERE set_id IN ({list})")
+        })?;
 
         // calibration_set_to_frames — as target (calibration_set_id)
-        let sql = format!(
-            "DELETE FROM calibration_set_to_frames WHERE calibration_set_id IN ({})",
-            placeholders
-        );
-        conn.execute(&sql, rusqlite::params_from_iter(set_values.iter()))?;
+        exec_in_chunks(conn, &affected_set_ids, |list| {
+            format!("DELETE FROM calibration_set_to_frames WHERE calibration_set_id IN ({list})")
+        })?;
 
         // calibration_set_to_frames — as source (source_type='calibration_set')
-        let sql = format!(
-            "DELETE FROM calibration_set_to_frames WHERE source_type = 'calibration_set' AND source_id IN ({})",
-            placeholders
-        );
-        conn.execute(&sql, rusqlite::params_from_iter(set_values.iter()))?;
+        exec_in_chunks(conn, &affected_set_ids, |list| {
+            format!(
+                "DELETE FROM calibration_set_to_frames WHERE source_type = 'calibration_set' AND source_id IN ({list})"
+            )
+        })?;
 
         // calibration_set_originals
-        let sql = format!(
-            "DELETE FROM calibration_set_originals WHERE set_id IN ({})",
-            placeholders
-        );
-        conn.execute(&sql, rusqlite::params_from_iter(set_values.iter()))?;
+        exec_in_chunks(conn, &affected_set_ids, |list| {
+            format!("DELETE FROM calibration_set_originals WHERE set_id IN ({list})")
+        })?;
 
         // calibration_set
-        let sql = format!("DELETE FROM calibration_set WHERE id IN ({})", placeholders);
-        conn.execute(&sql, rusqlite::params_from_iter(set_values.iter()))?;
+        exec_in_chunks(conn, &affected_set_ids, |list| {
+            format!("DELETE FROM calibration_set WHERE id IN ({list})")
+        })?;
     }
 
     // Clear calibration links for affected light frames (source_type='frame')
@@ -1032,16 +1061,14 @@ pub fn sync_missing_files(conn: &Connection, root_id: i64, file_ids: &[i64]) -> 
         )?;
     } else {
         // Files that are no longer missing lose their row; 'ignored' rows stay.
-        let placeholders: String = file_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-        let delete_sql = format!(
+        // NOT IN cannot be chunked (each chunk would spare only its own ids), so
+        // the list is one JSON parameter read by json_each (issue #29).
+        conn.execute(
             "DELETE FROM missing_files
-             WHERE scan_root_id = ?1 AND status = 'missing' AND file_id NOT IN ({placeholders})"
-        );
-        let mut params: Vec<rusqlite::types::Value> = vec![root_id.into()];
-        for id in file_ids {
-            params.push((*id).into());
-        }
-        conn.execute(&delete_sql, rusqlite::params_from_iter(params))?;
+             WHERE scan_root_id = ?1 AND status = 'missing'
+               AND file_id NOT IN (SELECT value FROM json_each(?2))",
+            params![root_id, json_list(file_ids)],
+        )?;
 
         for file_id in file_ids {
             let exists: bool = conn
@@ -2066,16 +2093,12 @@ pub fn bulk_update_frame_metadata(
     // Always flag touched rows as override so rescans preserve the edit.
     set_clauses.push("override = 1");
 
-    let id_placeholders: String = frame_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-    for id in frame_ids {
-        values.push(Value::Integer(*id));
-    }
-
-    let sql = format!(
-        "UPDATE frames SET {} WHERE id IN ({})",
-        set_clauses.join(", "),
-        id_placeholders
-    );
+    // The edited values bind first (`values`), the ids after them in chunks that
+    // leave room for those values: no statement binds more than MAX_BIND_PARAMS
+    // however many frames are selected (issue #29).
+    let update_head = format!("UPDATE frames SET {} WHERE id IN (", set_clauses.join(", "));
+    let value_params: Vec<&dyn rusqlite::ToSql> =
+        values.iter().map(|v| v as &dyn rusqlite::ToSql).collect();
 
     // One atomic unit: the frames UPDATE (override stamp included), the
     // three cascade DELETEs, and the empty-set prune. A failure partway
@@ -2084,9 +2107,10 @@ pub fn bulk_update_frame_metadata(
     // (audit I1).
     let sp = SavepointGuard::new(conn, "bulk_update_frame_metadata")?;
 
-    let count = conn
-        .execute(&sql, rusqlite::params_from_iter(values.iter()))
-        .map_err(|e| {
+    let count = exec_in_chunks_with(conn, frame_ids, &value_params, |list| {
+        format!("{update_head}{list})")
+    })
+    .map_err(|e| {
             tracing::error!(table = "frames", count = frame_ids.len(), error = %e, "bulk_update_frame_metadata failed");
             e
         })?;
@@ -2102,44 +2126,35 @@ pub fn bulk_update_frame_metadata(
     // Sessions / imaging_nights / frames_sets are intentionally left in
     // place even when empty — same policy as elsewhere.
     {
-        let id_placeholders: String = frame_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-        let frame_id_params: Vec<rusqlite::types::Value> = frame_ids
-            .iter()
-            .map(|id| rusqlite::types::Value::Integer(*id))
-            .collect();
-
+        // The three cascade DELETEs take ids only; chunked inside the savepoint.
         // calibration_set_frames: was a member of a calibration set.
-        let sql_csf = format!(
-            "DELETE FROM calibration_set_frames WHERE frame_id IN ({})",
-            id_placeholders
-        );
-        conn.execute(&sql_csf, rusqlite::params_from_iter(frame_id_params.iter()))
-            .map_err(|e| {
-                tracing::error!(table = "calibration_set_frames", error = %e, "bulk_update_frame_metadata cascade delete failed");
-                e
-            })?;
+        exec_in_chunks(conn, frame_ids, |list| {
+            format!("DELETE FROM calibration_set_frames WHERE frame_id IN ({list})")
+        })
+        .map_err(|e| {
+            tracing::error!(table = "calibration_set_frames", error = %e, "bulk_update_frame_metadata cascade delete failed");
+            e
+        })?;
 
         // calibration_set_to_frames: consumer link from frame → calibration set.
-        let sql_cstf = format!(
-            "DELETE FROM calibration_set_to_frames WHERE source_type = 'frame' AND source_id IN ({})",
-            id_placeholders
-        );
-        conn.execute(&sql_cstf, rusqlite::params_from_iter(frame_id_params.iter()))
-            .map_err(|e| {
-                tracing::error!(table = "calibration_set_to_frames", error = %e, "bulk_update_frame_metadata cascade delete failed");
-                e
-            })?;
+        exec_in_chunks(conn, frame_ids, |list| {
+            format!(
+                "DELETE FROM calibration_set_to_frames WHERE source_type = 'frame' AND source_id IN ({list})"
+            )
+        })
+        .map_err(|e| {
+            tracing::error!(table = "calibration_set_to_frames", error = %e, "bulk_update_frame_metadata cascade delete failed");
+            e
+        })?;
 
         // session_members: frame's seat in a session/imaging-night/frame-set.
-        let sql_sm = format!(
-            "DELETE FROM session_members WHERE frame_id IN ({})",
-            id_placeholders
-        );
-        conn.execute(&sql_sm, rusqlite::params_from_iter(frame_id_params.iter()))
-            .map_err(|e| {
-                tracing::error!(table = "session_members", error = %e, "bulk_update_frame_metadata cascade delete failed");
-                e
-            })?;
+        exec_in_chunks(conn, frame_ids, |list| {
+            format!("DELETE FROM session_members WHERE frame_id IN ({list})")
+        })
+        .map_err(|e| {
+            tracing::error!(table = "session_members", error = %e, "bulk_update_frame_metadata cascade delete failed");
+            e
+        })?;
 
         // Prune calibration sets that now have zero member frames. The shared
         // helper garbage-collects every empty set in one guarded statement,
@@ -3804,16 +3819,10 @@ pub fn delete_excluded_frames_by_file_ids(conn: &Connection, file_ids: &[i64]) -
     if file_ids.is_empty() {
         return Ok(0);
     }
-    let placeholders: String = file_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-    let values: Vec<rusqlite::types::Value> = file_ids
-        .iter()
-        .map(|id| rusqlite::types::Value::Integer(*id))
-        .collect();
-    let sql = format!(
-        "DELETE FROM excluded_frames WHERE file_id IN ({})",
-        placeholders
-    );
-    let deleted = conn.execute(&sql, rusqlite::params_from_iter(values.iter()))?;
+    // Chunked at MAX_BIND_PARAMS (issue #29); no transaction, as before.
+    let deleted = exec_in_chunks(conn, file_ids, |list| {
+        format!("DELETE FROM excluded_frames WHERE file_id IN ({list})")
+    })?;
     Ok(deleted)
 }
 
@@ -3893,26 +3902,23 @@ pub fn get_frame_memberships_summary(
         return Ok(summary);
     }
 
-    let placeholders: String = frame_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-    let id_params: Vec<rusqlite::types::Value> = frame_ids
-        .iter()
-        .map(|id| rusqlite::types::Value::Integer(*id))
-        .collect();
+    // The whole selection is ONE bound parameter (a JSON array read by json_each):
+    // every statement below has a GROUP BY / COUNT(DISTINCT) / ORDER BY that a
+    // chunked merge would have to redo in Rust, and a selection can pass SQLite's
+    // variable limit (issue #29).
+    let ids_json = json_list(frame_ids);
 
     // Frame sets (Objects) — distinct frame_id within each frame_set.
-    let sql = format!(
-        "SELECT fs.id, fs.name, COUNT(DISTINCT sm.frame_id) AS selected_count
+    let sql = "SELECT fs.id, fs.name, COUNT(DISTINCT sm.frame_id) AS selected_count
          FROM frames_set fs
          JOIN imaging_nights inight ON inight.frames_set_id = fs.id
          JOIN sessions s ON s.imaging_night_id = inight.id
          JOIN session_members sm ON sm.session_id = s.id
-         WHERE sm.frame_id IN ({})
+         WHERE sm.frame_id IN (SELECT value FROM json_each(?1))
          GROUP BY fs.id, fs.name
-         ORDER BY selected_count DESC, fs.name",
-        placeholders
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(id_params.iter()), |row| {
+         ORDER BY selected_count DESC, fs.name";
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map(rusqlite::params![ids_json], |row| {
         Ok(FrameSetMembership {
             frame_set_id: row.get(0)?,
             name: row.get(1)?,
@@ -3924,19 +3930,16 @@ pub fn get_frame_memberships_summary(
     }
 
     // Calibration set MEMBER (frame is a calibration frame in this set).
-    let sql_member = format!(
-        "SELECT cs.id, cs.imagetyp, cs.instrume, cs.gain, cs.binning, cs.exptime,
+    let sql_member = "SELECT cs.id, cs.imagetyp, cs.instrume, cs.gain, cs.binning, cs.exptime,
                 cs.filter, cs.ccd_temp, cs.date,
                 COUNT(DISTINCT csf.frame_id) AS selected_count
          FROM calibration_set cs
          JOIN calibration_set_frames csf ON csf.set_id = cs.id
-         WHERE csf.frame_id IN ({})
+         WHERE csf.frame_id IN (SELECT value FROM json_each(?1))
          GROUP BY cs.id
-         ORDER BY selected_count DESC, cs.date DESC",
-        placeholders
-    );
-    let mut stmt = conn.prepare(&sql_member)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(id_params.iter()), |row| {
+         ORDER BY selected_count DESC, cs.date DESC";
+    let mut stmt = conn.prepare(sql_member)?;
+    let rows = stmt.query_map(rusqlite::params![ids_json], |row| {
         Ok(CalibrationSetMembership {
             calibration_set_id: row.get(0)?,
             imagetyp: row.get(1)?,
@@ -3956,19 +3959,16 @@ pub fn get_frame_memberships_summary(
     }
 
     // Calibration set CONSUMER (frame uses this set as Dark/Flat/Bias/DarkFlat).
-    let sql_consumer = format!(
-        "SELECT cs.id, cs.imagetyp, cstf.calibration_type, cs.instrume, cs.gain,
+    let sql_consumer = "SELECT cs.id, cs.imagetyp, cstf.calibration_type, cs.instrume, cs.gain,
                 cs.binning, cs.exptime, cs.filter, cs.ccd_temp, cs.date,
                 COUNT(DISTINCT cstf.source_id) AS selected_count
          FROM calibration_set_to_frames cstf
          JOIN calibration_set cs ON cs.id = cstf.calibration_set_id
-         WHERE cstf.source_type = 'frame' AND cstf.source_id IN ({})
+         WHERE cstf.source_type = 'frame' AND cstf.source_id IN (SELECT value FROM json_each(?1))
          GROUP BY cs.id, cstf.calibration_type
-         ORDER BY cstf.calibration_type, selected_count DESC",
-        placeholders
-    );
-    let mut stmt = conn.prepare(&sql_consumer)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(id_params.iter()), |row| {
+         ORDER BY cstf.calibration_type, selected_count DESC";
+    let mut stmt = conn.prepare(sql_consumer)?;
+    let rows = stmt.query_map(rusqlite::params![ids_json], |row| {
         Ok(CalibrationSetMembership {
             calibration_set_id: row.get(0)?,
             imagetyp: row.get(1)?,
@@ -3991,8 +3991,7 @@ pub fn get_frame_memberships_summary(
     // members of, find the LIGHTs that consume that cal set and roll them up
     // to their frame_set ("Object"). Group by (frame_set, calibration_type)
     // so a Dark whose set is shared between two Objects shows two rows.
-    let sql_used_in = format!(
-        "SELECT fs.id, fs.name, cstf.calibration_type,
+    let sql_used_in = "SELECT fs.id, fs.name, cstf.calibration_type,
                 COUNT(DISTINCT cstf.source_id) AS used_count
          FROM calibration_set_frames csf
          JOIN calibration_set_to_frames cstf
@@ -4001,13 +4000,11 @@ pub fn get_frame_memberships_summary(
          JOIN sessions s           ON s.id = sm.session_id
          JOIN imaging_nights inight ON inight.id = s.imaging_night_id
          JOIN frames_set fs        ON fs.id = inight.frames_set_id
-         WHERE csf.frame_id IN ({})
+         WHERE csf.frame_id IN (SELECT value FROM json_each(?1))
          GROUP BY fs.id, fs.name, cstf.calibration_type
-         ORDER BY used_count DESC, fs.name",
-        placeholders
-    );
-    let mut stmt = conn.prepare(&sql_used_in)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(id_params.iter()), |row| {
+         ORDER BY used_count DESC, fs.name";
+    let mut stmt = conn.prepare(sql_used_in)?;
+    let rows = stmt.query_map(rusqlite::params![ids_json], |row| {
         Ok(UsedInFrameSetMembership {
             frame_set_id: row.get(0)?,
             name: row.get(1)?,
@@ -4020,16 +4017,13 @@ pub fn get_frame_memberships_summary(
     }
 
     // Frames that are not in ANY frame set (orphan lights, calibration frames, etc).
-    let sql_unaffiliated = format!(
-        "SELECT COUNT(*) FROM frames f
-         WHERE f.id IN ({}) AND NOT EXISTS (
+    let sql_unaffiliated = "SELECT COUNT(*) FROM frames f
+         WHERE f.id IN (SELECT value FROM json_each(?1)) AND NOT EXISTS (
              SELECT 1 FROM session_members sm WHERE sm.frame_id = f.id
-         )",
-        placeholders
-    );
+         )";
     summary.frame_count_unaffiliated = conn.query_row(
-        &sql_unaffiliated,
-        rusqlite::params_from_iter(id_params.iter()),
+        sql_unaffiliated,
+        rusqlite::params![ids_json],
         |r| r.get(0),
     )?;
 
@@ -4067,13 +4061,8 @@ pub fn recompute_override_flag_for_frames(
     if frame_ids.is_empty() {
         return Ok(0);
     }
-    let placeholders: String = frame_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-    let id_params: Vec<rusqlite::types::Value> = frame_ids
-        .iter()
-        .map(|id| rusqlite::types::Value::Integer(*id))
-        .collect();
-
-    let sql = format!(
+    let build_sql = |placeholders: &str| {
+        format!(
         "SELECT fr.id, fr.object, fr.filter, fr.imagetyp, fr.instrume, fr.telescop,
                 fr.focallen, fr.gain, fr.offset, fr.binning, fr.exptime, fr.ccd_temp,
                 fr.date_obs, fr.ra, fr.dec, files.format, {header}
@@ -4081,7 +4070,8 @@ pub fn recompute_override_flag_for_frames(
          JOIN files ON files.id = fr.file_id
          WHERE fr.id IN ({placeholders}) AND fr.override = 1",
         header = latest_header_subquery("fr.file_id"),
-    );
+        )
+    };
 
     type FrameRow = (
         i64,
@@ -4103,9 +4093,8 @@ pub fn recompute_override_flag_for_frames(
         Option<String>, // header
     );
 
-    let mut stmt = conn.prepare(&sql)?;
-    let rows: Vec<FrameRow> = stmt
-        .query_map(rusqlite::params_from_iter(id_params.iter()), |row| {
+    // Chunked at MAX_BIND_PARAMS (issue #29); no ORDER BY, so the rows concatenate.
+    let rows: Vec<FrameRow> = query_in_chunks(conn, frame_ids, &[], build_sql, |row| {
             Ok((
                 row.get(0)?,
                 row.get(1)?,
@@ -4125,8 +4114,7 @@ pub fn recompute_override_flag_for_frames(
                 row.get(15)?,
                 row.get(16)?,
             ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+        })?;
 
     let mut cleared = 0usize;
     for r in rows {
@@ -4248,30 +4236,33 @@ pub fn get_frame_metadata_originals(
     if frame_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let placeholders: String = frame_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-    let id_params: Vec<rusqlite::types::Value> = frame_ids
-        .iter()
-        .map(|id| rusqlite::types::Value::Integer(*id))
-        .collect();
-
-    let sql = format!(
-        "SELECT fr.id, files.format, {header}
+    // Chunked at MAX_BIND_PARAMS (issue #29). No ORDER BY in the statement: the
+    // merged rows are sorted by frame id so the snapshots come back stable.
+    let mut rows = query_in_chunks(
+        conn,
+        frame_ids,
+        &[],
+        |placeholders| {
+            format!(
+                "SELECT fr.id, files.format, {header}
          FROM frames fr
          JOIN files ON files.id = fr.file_id
          WHERE fr.id IN ({placeholders})",
-        header = latest_header_subquery("fr.file_id"),
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(id_params.iter()), |row| {
-        let frame_id: i64 = row.get(0)?;
-        let format_str: String = row.get(1)?;
-        let header: Option<String> = row.get(2)?;
-        Ok((frame_id, format_str, header))
-    })?;
+                header = latest_header_subquery("fr.file_id"),
+            )
+        },
+        |row| {
+            let frame_id: i64 = row.get(0)?;
+            let format_str: String = row.get(1)?;
+            let header: Option<String> = row.get(2)?;
+            Ok((frame_id, format_str, header))
+        },
+    )?;
+    rows.sort_by_key(|r| r.0);
 
     let mut out: Vec<FrameOriginalSnapshot> = Vec::new();
     for r in rows {
-        let (frame_id, format_str, header) = r?;
+        let (frame_id, format_str, header) = r;
         let format = match format_str.as_str() {
             "FITS" => FileFormat::FITS,
             "XISF" => FileFormat::XISF,
@@ -4320,57 +4311,44 @@ pub fn count_frame_metadata_relations(
     if frame_ids.is_empty() {
         return Ok(FrameMetadataRelations::default());
     }
-    let placeholders: String = frame_ids.iter().map(|_| "?").collect::<Vec<_>>().join(",");
-    let id_params: Vec<rusqlite::types::Value> = frame_ids
-        .iter()
-        .map(|id| rusqlite::types::Value::Integer(*id))
-        .collect();
+    // The selection is ONE bound parameter (a JSON array read by json_each): the
+    // statements are COUNT(DISTINCT …) and a UNION count, which a chunked merge
+    // would have to redo in Rust, and a selection can pass SQLite's variable
+    // limit (issue #29). The fourth statement used to bind the list three times.
+    let ids_json = json_list(frame_ids);
 
     let csf_count: i64 = conn.query_row(
-        &format!(
-            "SELECT COUNT(DISTINCT frame_id) FROM calibration_set_frames WHERE frame_id IN ({})",
-            placeholders
-        ),
-        rusqlite::params_from_iter(id_params.iter()),
+        "SELECT COUNT(DISTINCT frame_id) FROM calibration_set_frames
+         WHERE frame_id IN (SELECT value FROM json_each(?1))",
+        rusqlite::params![ids_json],
         |r| r.get(0),
     )?;
     let cstf_count: i64 = conn.query_row(
-        &format!(
-            "SELECT COUNT(DISTINCT source_id) FROM calibration_set_to_frames
-             WHERE source_type = 'frame' AND source_id IN ({})",
-            placeholders
-        ),
-        rusqlite::params_from_iter(id_params.iter()),
+        "SELECT COUNT(DISTINCT source_id) FROM calibration_set_to_frames
+         WHERE source_type = 'frame' AND source_id IN (SELECT value FROM json_each(?1))",
+        rusqlite::params![ids_json],
         |r| r.get(0),
     )?;
     let sm_count: i64 = conn.query_row(
-        &format!(
-            "SELECT COUNT(DISTINCT frame_id) FROM session_members WHERE frame_id IN ({})",
-            placeholders
-        ),
-        rusqlite::params_from_iter(id_params.iter()),
+        "SELECT COUNT(DISTINCT frame_id) FROM session_members
+         WHERE frame_id IN (SELECT value FROM json_each(?1))",
+        rusqlite::params![ids_json],
         |r| r.get(0),
     )?;
 
     // Deduped affected-frame count across all three junctions.
     let affected: i64 = conn.query_row(
-        &format!(
-            "SELECT COUNT(*) FROM (
-                SELECT frame_id AS fid FROM calibration_set_frames WHERE frame_id IN ({p})
-                UNION
-                SELECT source_id AS fid FROM calibration_set_to_frames
-                  WHERE source_type = 'frame' AND source_id IN ({p})
-                UNION
-                SELECT frame_id AS fid FROM session_members WHERE frame_id IN ({p})
-            )",
-            p = placeholders
-        ),
-        rusqlite::params_from_iter(
-            id_params
-                .iter()
-                .chain(id_params.iter())
-                .chain(id_params.iter()),
-        ),
+        "SELECT COUNT(*) FROM (
+            SELECT frame_id AS fid FROM calibration_set_frames
+              WHERE frame_id IN (SELECT value FROM json_each(?1))
+            UNION
+            SELECT source_id AS fid FROM calibration_set_to_frames
+              WHERE source_type = 'frame' AND source_id IN (SELECT value FROM json_each(?1))
+            UNION
+            SELECT frame_id AS fid FROM session_members
+              WHERE frame_id IN (SELECT value FROM json_each(?1))
+        )",
+        rusqlite::params![ids_json],
         |r| r.get(0),
     )?;
 
@@ -9555,5 +9533,314 @@ mod bank_content_hash_tests {
 
         // No such id.
         assert!(!bank_content_hash(&conn, 99, P, 100, t, "h6").unwrap());
+    }
+}
+
+/// Issue #29: every function here takes a list that grows with the catalog.
+/// Each test runs on a connection whose bound-parameter limit is lowered to 999
+/// (`test_support::lower_variable_limit`), seeds more rows than that, and
+/// asserts the exact answer the one-statement form would give. Unchunked, each
+/// fails with "too many SQL variables".
+#[cfg(test)]
+mod variable_limit_tests {
+    use super::*;
+    use crate::db::schema::init_db;
+    use crate::db::test_support::{lower_variable_limit, seed_frames};
+    use crate::models::FrameMetadataEdits;
+    use rusqlite::Connection;
+
+    /// More ids than the lowered limit (999), not a multiple of the chunk (900).
+    const N: usize = 1_500;
+
+    fn limited_conn() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        init_db(&conn).unwrap();
+        lower_variable_limit(&conn);
+        conn
+    }
+
+    fn count(conn: &Connection, sql: &str) -> i64 {
+        conn.query_row(sql, [], |r| r.get(0)).unwrap()
+    }
+
+    /// One frame set / night / session; returns the session id.
+    fn session(conn: &Connection, name: &str) -> i64 {
+        conn.execute(
+            "INSERT INTO frames_set (name, date_obs_start, date_obs_end)
+             VALUES (?1, '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z')",
+            [name],
+        )
+        .unwrap();
+        let fs = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO imaging_nights (frames_set_id, start_time, end_time)
+             VALUES (?1, '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z')",
+            [fs],
+        )
+        .unwrap();
+        let night = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO sessions (imaging_night_id, instrume) VALUES (?1, 'CamA')",
+            [night],
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    }
+
+    /// `N` lights all in ONE session / frame set / calibration set (as member and
+    /// as consumer), plus 100 orphan frames outside any set. So every group has
+    /// members in both chunks: a chunked GROUP BY would return it twice.
+    struct Seed {
+        in_set: Vec<i64>,
+        orphans: Vec<i64>,
+        all: Vec<i64>,
+        cal_set: i64,
+    }
+
+    fn seed_linked(conn: &Connection) -> Seed {
+        let frames = seed_frames(conn, "/lim/", N + 100);
+        let ids: Vec<i64> = frames.iter().map(|f| f.1).collect();
+        let in_set = ids[..N].to_vec();
+        let orphans = ids[N..].to_vec();
+        let sess = session(conn, "Object");
+        conn.execute(
+            "INSERT INTO calibration_set (imagetyp, date) VALUES ('Dark', '2026-01-01')",
+            [],
+        )
+        .unwrap();
+        let cal_set = conn.last_insert_rowid();
+        let tx = conn.unchecked_transaction().unwrap();
+        for id in &in_set {
+            tx.execute(
+                "INSERT INTO session_members (session_id, frame_id) VALUES (?1, ?2)",
+                rusqlite::params![sess, id],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO calibration_set_frames (set_id, frame_id) VALUES (?1, ?2)",
+                rusqlite::params![cal_set, id],
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO calibration_set_to_frames
+                   (source_id, source_type, calibration_set_id, calibration_type)
+                 VALUES (?1, 'frame', ?2, 'Dark')",
+                rusqlite::params![id, cal_set],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+        Seed { in_set, orphans, all: ids, cal_set }
+    }
+
+    /// The bounded statement really is refused here (the guard is live).
+    #[test]
+    fn the_guard_refuses_an_unchunked_list() {
+        let conn = limited_conn();
+        let ids: Vec<i64> = (1..=1_000).collect();
+        let sql = format!("SELECT COUNT(*) FROM frames WHERE id IN ({})", bind_placeholders(ids.len()));
+        let err = conn
+            .query_row(&sql, rusqlite::params_from_iter(ids.iter()), |r| r.get::<_, i64>(0))
+            .unwrap_err();
+        assert!(err.to_string().contains("too many SQL variables"), "{err}");
+    }
+
+    // C3
+    #[test]
+    fn bulk_update_frame_metadata_chunks_the_update_and_the_cascade_deletes() {
+        let conn = limited_conn();
+        let s = seed_linked(&conn);
+        // Many edited values: they bind before the ids and shrink the chunk.
+        let edits = FrameMetadataEdits {
+            instrume: Some(Some("NewCam".to_string())),
+            object: Some(Some("M31".to_string())),
+            filter: Some(Some("L".to_string())),
+            gain: Some(Some(100.0)),
+            exptime: Some(Some(30.0)),
+            ..Default::default()
+        };
+        let n = bulk_update_frame_metadata(&conn, &s.all, &edits).unwrap();
+        assert_eq!(n, N + 100, "every selected frame is updated once");
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM frames WHERE instrume = 'NewCam' AND object = 'M31' AND override = 1"), (N + 100) as i64);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM session_members"), 0);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM calibration_set_frames"), 0);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM calibration_set_to_frames"), 0);
+    }
+
+    // C4
+    #[test]
+    fn recompute_override_flag_for_frames_chunks_the_read() {
+        let conn = limited_conn();
+        let frames = seed_frames(&conn, "/ovr/", N);
+        let ids: Vec<i64> = frames.iter().map(|f| f.1).collect();
+        {
+            let tx = conn.unchecked_transaction().unwrap();
+            for (file_id, _) in &frames {
+                tx.execute(
+                    "INSERT INTO fits_header (file_id, header, header_fingerprint) VALUES (?1, ?2, 'h')",
+                    rusqlite::params![file_id, format!("{:<80}", "IMAGETYP= 'Light'")],
+                )
+                .unwrap();
+            }
+            tx.execute("UPDATE frames SET override = 1", []).unwrap();
+            tx.commit().unwrap();
+        }
+        let rules = crate::header_fallbacks::HeaderFallbackConfig::default();
+        let cleared = recompute_override_flag_for_frames(&conn, &ids, &rules).unwrap();
+        assert_eq!(cleared, N, "every frame equals its header again");
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM frames WHERE override = 1"), 0);
+    }
+
+    // C5
+    #[test]
+    fn get_frame_metadata_originals_chunks_and_sorts_by_frame_id() {
+        let conn = limited_conn();
+        let frames = seed_frames(&conn, "/org/", N);
+        let mut ids: Vec<i64> = frames.iter().map(|f| f.1).collect();
+        ids.reverse(); // the caller's order is not the id order
+        let rules = crate::header_fallbacks::HeaderFallbackConfig::default();
+        let snaps = get_frame_metadata_originals(&conn, &ids, &rules).unwrap();
+        assert_eq!(snaps.len(), N);
+        let got: Vec<i64> = snaps.iter().map(|s| s.frame_id).collect();
+        let mut want = ids.clone();
+        want.sort_unstable();
+        assert_eq!(got, want);
+    }
+
+    // C6
+    #[test]
+    fn get_frame_memberships_summary_counts_groups_that_span_chunks() {
+        let conn = limited_conn();
+        let s = seed_linked(&conn);
+        let sum = get_frame_memberships_summary(&conn, &s.all).unwrap();
+        assert_eq!(sum.frame_count_total, (N + 100) as i64);
+        assert_eq!(sum.frame_count_unaffiliated, 100);
+        assert_eq!(sum.frame_sets.len(), 1, "one group, not one per chunk");
+        assert_eq!(sum.frame_sets[0].selected_count, N as i64);
+        assert_eq!(sum.calibration_set_member.len(), 1);
+        assert_eq!(sum.calibration_set_member[0].calibration_set_id, s.cal_set);
+        assert_eq!(sum.calibration_set_member[0].selected_count, N as i64);
+        assert_eq!(sum.calibration_set_consumer.len(), 1);
+        assert_eq!(sum.calibration_set_consumer[0].selected_count, N as i64);
+        assert_eq!(sum.used_in_frame_sets.len(), 1);
+        assert_eq!(sum.used_in_frame_sets[0].used_for_frame_count, N as i64);
+        // Only the orphans: nothing but the unaffiliated count.
+        let orphans = get_frame_memberships_summary(&conn, &s.orphans).unwrap();
+        assert_eq!(orphans.frame_count_unaffiliated, 100);
+        assert!(orphans.frame_sets.is_empty());
+        let _ = &s.in_set;
+    }
+
+    // C7
+    #[test]
+    fn count_frame_metadata_relations_counts_distinct_frames_across_chunks() {
+        let conn = limited_conn();
+        let s = seed_linked(&conn);
+        let rel = count_frame_metadata_relations(&conn, &s.all).unwrap();
+        assert_eq!(rel.calibration_set_member_count, N as i64);
+        assert_eq!(rel.calibration_set_consumer_count, N as i64);
+        assert_eq!(rel.session_member_count, N as i64);
+        assert_eq!(rel.affected_frame_count, N as i64, "the same frames in all three: counted once");
+        // A repeated id is still one frame.
+        let mut twice = s.in_set.clone();
+        twice.extend_from_slice(&s.in_set);
+        assert_eq!(
+            count_frame_metadata_relations(&conn, &twice).unwrap().affected_frame_count,
+            N as i64
+        );
+    }
+
+    // C8
+    #[test]
+    fn delete_excluded_frames_by_file_ids_chunks_the_delete() {
+        let conn = limited_conn();
+        let frames = seed_frames(&conn, "/exc/", N);
+        let file_ids: Vec<i64> = frames.iter().map(|f| f.0).collect();
+        {
+            let tx = conn.unchecked_transaction().unwrap();
+            for id in &file_ids {
+                tx.execute(
+                    "INSERT INTO excluded_frames (file_id, reason) VALUES (?1, 'test')",
+                    [id],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        let deleted = delete_excluded_frames_by_file_ids(&conn, &file_ids[..1_200]).unwrap();
+        assert_eq!(deleted, 1_200);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM excluded_frames"), (N - 1_200) as i64);
+    }
+
+    // C9
+    #[test]
+    fn sync_missing_files_not_in_keeps_exactly_the_still_missing_files() {
+        let conn = limited_conn();
+        conn.execute("INSERT INTO scan_roots (id, path) VALUES (7, '/t')", []).unwrap();
+        let frames = seed_frames(&conn, "/t/", N);
+        let file_ids: Vec<i64> = frames.iter().map(|f| f.0).collect();
+        sync_missing_files(&conn, 7, &file_ids).unwrap();
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM missing_files WHERE status = 'missing'"), N as i64);
+
+        // The last 300 reappear on disk, one of them was ignored by the user
+        // beforehand; the first 1 200 are still missing (more than one chunk).
+        conn.execute("UPDATE missing_files SET status = 'ignored' WHERE file_id = ?1", [file_ids[N - 1]]).unwrap();
+        sync_missing_files(&conn, 7, &file_ids[..1_200]).unwrap();
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM missing_files WHERE status = 'missing'"), 1_200);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM missing_files WHERE status = 'ignored'"), 1);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM missing_files"), 1_201);
+    }
+
+    // C10
+    #[test]
+    fn delete_calibration_sets_for_root_chunks_the_cascade() {
+        let conn = limited_conn();
+        conn.execute("INSERT INTO scan_roots (id, path) VALUES (3, '/cr')", []).unwrap();
+        let frames = seed_frames(&conn, "/cr/", 1_000);
+        {
+            let tx = conn.unchecked_transaction().unwrap();
+            for (i, (_, frame_id)) in frames.iter().enumerate() {
+                tx.execute(
+                    "INSERT INTO calibration_set (imagetyp, date) VALUES ('Dark', ?1)",
+                    [format!("2026-01-01-{i}")],
+                )
+                .unwrap();
+                let set_id = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT INTO calibration_set_frames (set_id, frame_id) VALUES (?1, ?2)",
+                    rusqlite::params![set_id, frame_id],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        let deleted = delete_calibration_sets_for_root(&conn, 3).unwrap();
+        assert_eq!(deleted, 1_000);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM calibration_set"), 0);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM calibration_set_frames"), 0);
+    }
+
+    #[test]
+    fn json_list_binds_as_one_parameter_and_matches_in_and_not_in() {
+        let conn = limited_conn();
+        let ids: Vec<i64> = (1..=5_000).collect();
+        let list = json_list(&ids);
+        let inside: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM (WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 6000)
+                   SELECT i FROM n) WHERE i IN (SELECT value FROM json_each(?1))",
+                [&list],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let outside: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM (WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 6000)
+                   SELECT i FROM n) WHERE i NOT IN (SELECT value FROM json_each(?1))",
+                [&list],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!((inside, outside), (5_000, 1_000));
     }
 }
