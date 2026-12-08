@@ -5,7 +5,7 @@ Guidance for Claude Code working in the Athenaeum repo.
 ## Project Overview
 
 Athenaeum is a desktop + web app for astrophotographers to manage FITS/XISF image files and their metadata catalog (frame-set clustering by sky coordinates, calibration matching, ZIP archive, plate-solving, export templates). Tauri 2 desktop shell, Axum/SSE web server, shared `athenaeum-core` library, SQLite catalog, React/TS frontend.
-Code is never copied, from another program or from a book's code listing: every algorithm is written from its published method, the paper is cited (authors, full title, journal) under a References section, and another program is used only to compare results. Other programs may be named (owner, 2026-11-25); older text calls the comparison program "the ERP" and is not renamed.
+Code from a book's code listing is never copied. Another program's source is read freely (owner, 2026-12-08); its code is taken as-is only when its licence allows it inside our Apache-2.0 crates (MIT, BSD, Apache-2.0, or MPL-2.0 kept in its own file), with the original licence header, a line naming the program, file and commit, and the crate's `license` field updated. GPL and LGPL code (Siril, SExtractor, sep's core) is read, never copied: we write our own code from what we learned and cite the program and file beside the paper (owner, 2026-12-08). Every algorithm cites its published method (authors, full title, journal) under a References section, and another program is never the truth our numbers are judged by. Other programs may be named (owner, 2026-11-25); older text calls the comparison program "the ERP" and is not renamed.
 
 ## Workspace Layout
 
