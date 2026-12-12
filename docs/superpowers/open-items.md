@@ -487,6 +487,9 @@ Phase 3 (2026-11-23): starloom is its own repository, `github.com/eg013ra1n/star
   with the dev rows. Not a defect of the guard; a fact to know before reading a release-build number against a row.
 - **Owed smoke (spec §8 acceptance):** a no-op starloom release (`v0.1.1`) arrives in Athenaeum as a Dependabot bump
   PR with CI green. Possible only once Athenaeum `main` with `.github/dependabot.yml` is on GitHub.
+- **The collab gate reads `snr_weight`, not `median_snr`** (owner, 2026-12-12; starloom #4/#5, the one-yardstick port): follow-up
+  outside the port, because the gate metric has three registry copies (hub, portal, app) that change together; median
+  star SNR is shown as information only. Spec `docs/superpowers/specs/2026-12-10-one-yardstick-port-design.md` §12.1.
 
 ## Starloom: left after phase 2 (2026-11-25)
 
