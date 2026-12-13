@@ -1,11 +1,11 @@
 # One yardstick for star measurement: the port to production (starloom #4 and #5) — design
 
-Date: 2026-12-10, revised 2026-12-12. Status: r4.3. r4.3 (`task-PLAN3-handoff-r3.md`) writes in the owner's three answers of 2026-12-12: B2's lost plane confirmed (§8.3, §12.1), a Defocused frame shows its figures and stays unusable (§3, §5.8, §5.9, §12.1), and the collab gate reads `snr_weight` with median SNR shown as information only (§12.1); each marked "(owner, 2026-12-12)". The one question left for the owner is whether the release waits for the verdicts (§12.4). r4.2 (`task-SPEC4-handoff-r3.md`) names the head of record, rustafits `diag/one-yardstick` 3aaab3a, and rewrites
+Date: 2026-12-10, revised 2026-12-13. Status: r4.5 (`task-SPEC7-handoff-r1.md`) writes in what Phase 1 (Tasks 3 to 7y) ruled and found: the contract of the per-star identity (7a-IDENTITY) and the list of ruled departures from the record (None not 0, the domain rule) (§8.2), how a host decides raw or calibrated (§4.3), the residual's pixel set (§5.3), and the references the port's code cites (§13); each marked "(controller, 2026-12-13, ...)". r4.4 (`task-SPEC6-handoff-r1.md`) writes in Task V2's numbers of record (chi-z's peers, the bright-sky bar, the low-in-the-sky altitude, the focus reference; §5.9, §8.3, §12.2, §12.3, §13) and turns the night note into the night figure on the owner's answer of 2026-12-13 (§2, §3, §5.8, §5.9, §12.1, §12.3), each marked "(controller, 2026-12-12, V2)" or "(owner, 2026-12-13)". r4.3 with the R6 revert (`task-SPEC5-handoff-r1.md`): extended seeds vote again, as the record had them, and the flags of record gain `--v1-ext-vote 1` (§3, §4.5, §8.1, §8.2, §10, §12.2, Appendix A) (controller, 2026-12-12, R6-REVERT). r4.3 (`task-PLAN3-handoff-r3.md`) writes in the owner's three answers of 2026-12-12: B2's lost plane confirmed (§8.3, §12.1), a Defocused frame shows its figures and stays unusable (§3, §5.8, §5.9, §12.1), and the collab gate reads `snr_weight` with median SNR shown as information only (§12.1); each marked "(owner, 2026-12-12)". The one question left for the owner is whether the release waits for the verdicts (§12.4). r4.2 (`task-SPEC4-handoff-r3.md`) names the head of record, rustafits `diag/one-yardstick` 3aaab3a, and rewrites
 every place that left it open (header, §1, §2, §3, §8.1, §8.2, §11, §12.2, Appendix A); holds the HFR bar to the record (§3, §8.3); makes the
 SNR figures one item (§12.4); and cites the verdict code's methods (§13); each marked "(controller, 2026-12-12, SPEC r4.2)". r4.1 (`task-SPEC4-handoff-r2.md`) writes in the controller's
 ruling on chi-z's peers, marked "(controller, 2026-12-12, SPEC r4)" (§3, §5.9, §8.3), and the ledger's rulings and
 outcomes after r3.1 that r4 did not carry, each with its own mark: S6's outcome (§8.1, §8.3), V1a's R5–R8 (the trail
-evidence, extended seeds, the SNR family; §3, §4.5, §5.1, §5.8, §5.9), V1b's R7a and R7b and V1b r2's ruling (the star
+evidence, extended seeds, the SNR family; §3, §4.5, §5.1, §5.8, §5.9; R6 was reverted later, §4.5), V1b's R7a and R7b and V1b r2's ruling (the star
 SNR's gain, the limit bar on the voter figures; §4.3, §5.1, §8.3), and what they change in §7, §9, §11, §12 and
 Appendix A. The head of record is 3aaab3a (below; §12.2). r4 wrote in the
 owner's V1c labels and the rulings on them (`task-SPEC4-handoff-r1.md`), each marked "(owner, 2026-12-12)" or
@@ -24,14 +24,13 @@ last measurement before any port code. r2 changes stay marked "SPEC r2 controlle
 where a later ruling replaces one, the text says so.
 Code of record: rustafits `diag/one-yardstick` at `3aaab3a`, run with the flags of record (Appendix A); probe pin
 `~/.athenaeum-acc/detect-bench/bin/oy_probe-3aaab3a` (controller, 2026-12-12, SPEC r4.2). The reason: 3aaab3a carries every measurement ruling the port
-adopts (R5 |⟨χ⟩|, R6 extended seeds do not vote, R7a the one path's gain, `TRAIL_CHI_Z` 5.6, the own sky median) and V1c ran on it; a1833ad
+adopts (R5 |⟨χ⟩|, R7a the one path's gain, `TRAIL_CHI_Z` 5.6, the own sky median; R6, extended seeds do not vote, was adopted there and is reverted by `--v1-ext-vote 1`, §4.5) and V1c ran on it; a1833ad
 holds none of them. The local `refs/archive/diag-one-yardstick` ref points at 3aaab3a (moved by the controller, 2026-12-12); a1833ad,
 d3cfc10, 66fa35a and ef1c1fd are its ancestors, so all stay reachable until the port's release (SPEC r2 controller decision 6).
 What led here: a1833ad (ledger 1732) was the last head the ledger named; S6 ran on d3cfc10 (on a1833ad) and stopped, and the controller then held
 its voter definitions back for V1 (ledger 1777–1796). V1b built the V1 rulings on 66fa35a and V1b r2 on 3aaab3a (on 66fa35a; not pushed), and V1c
 ran `oy_probe-3aaab3a` with `--v1 1` (ledger 1869, 1910, 1925). The reference outputs and the identity of §8.2 are re-made at 3aaab3a with the
-flags of record before any port code (a plan task); the record's numbers in §4.5, §4.6 and the Limit and Shape truth bars measured before R6
-are re-measured there, and the spec's values stand until then. Where a1833ad is cited below, it is the place a past measurement was made. Released Measure:
+flags of record before any port code (a plan task); the record's numbers in §4.5, §4.6 and the Limit and Shape truth bars, measured before R6, stand as written: with R6 off, 3aaab3a equals a1833ad and d3cfc10 on every figure (76 of 76 comparisons, 0 cells; Task 0f, `task-0f-report-r1.md`, `task-0f-report-r2.md`) (controller, 2026-12-12, R6-REVERT). Where a1833ad is cited below, it is the place a past measurement was made. Released Measure:
 rustafits `main` 456fa4d (1.10.0) under starloom 0.3.0. Releases: nothing is published before the acceptance on the
 branch heads and one owner gate; then rustafits 2.0.0 with a solvemyastro patch release, starloom with #4, then
 Athenaeum (§9; SPEC r2 controller decision 1).
@@ -86,10 +85,12 @@ Goals
 
 Non-goals
 - New methods. The E phase and Tasks S1–S6 are closed and the port carries 3aaab3a's record (V1 rulings included, controller, 2026-12-12, SPEC r4.2)
-  as written here (extended seeds, the voter figures, the trail evidence; §3); open limits (§10) stay open, with no arm.
+  as written here (the voter figures, the trail evidence; §3; extended seeds vote, R6 reverted, §4.5); open limits (§10) stay open, with no arm.
 - A verdict for field-dependent shape (optics: tilt, coma) (§5.9, §10).
 - A verdict or a note for a whole night of mildly oval stars equal to the object's other nights: the user judges
   nights on the Analysis chart (§5.9).
+- A verdict, a mark or a note for a whole night of soft stars: a night shows its FWHM figure beside the setup's best nights' figure and
+  nothing is judged; the owner reads the figure (§5.9) (owner, 2026-12-13).
 - solvemyastro's own detector (R3 §F, "left alone"); `ImageAnalyzer::detect_fast_data` stays in rustafits for it.
 - Re-judging values already published to the hub.
 
@@ -115,7 +116,7 @@ Anti-goals
 | No seed cap | a cut of the detection list at N seeds is not harmless at any N below 9000 and makes a good frame not measured (the cocoon single at 1000) | controller, ledger 1615, 1647 |
 | One depth | the prescreen (pre-fit SNR ≥ 0.6 ν₀, no saturated pixel in the start window) runs in Analysis and stacking; no "Star fitting" setting; stacking no longer fits stars too faint to vote; reverses Q2's two depths and the 2026-12-09 amendment | owner «Один способ» 2026-12-11, ledger 1711 |
 | Shape figures | frame β and eccentricity from the shape voters (vote SNR ≥ 90, else the 10 highest), a plain median over the kept ones; each star's eccentricity Rice-debiased by its own fit's σ | owner «Исправлять» 2026-12-11, ledger 1710; plain median: controller S5 decision, ledger 1724; adopted S5 r2, ledger 1729 |
-| Extended seeds | a fit whose seed the detection flagged extended does not vote; the extended share is reported per frame (§4.5) | controller 2026-12-12, V1a R6, ledger 1853; accepted V1b, ledger 1903–1906 |
+| Extended seeds | extended seeds vote, as the record had them; the extended share is reported per frame as a verdict signal (`ext_share`), not as a vote rule (§4.5). V1a's R6 ("an extended seed does not vote") was adopted (ledger 1853; accepted V1b, ledger 1903–1906) and is reverted after Task 0f: it raised B1's error from 2.05 % to 19.05 % and T3 wide's from 1.35 % to 4.51 % against truth and left B7's two frames without a figure, and its benefit was judged only by agreement with production's statistic (`port/rec3/trace/out/ident-xv.txt`, `task-0f-report-r2.md`) (controller, 2026-12-12, R6-REVERT) |
 | Voter figures | HFR, star SNR, SNR weight and PSF signal are D-weighted medians over the voters as S6 built them, `snr_weight` in one unit system; today's scale is not kept (§5.1) | controller 2026-12-12, V1a R7, ledger 1854–1856 |
 | Star SNR gain | the one path's gain, the one the star's own fit uses (header, else the cell estimate), its source recorded per frame; reverts R7's "domain's gain" fix (§4.3, §5.1) | controller 2026-12-12, V1b R7a, ledger 1883–1887; its reach to `c`: V1b r2, ledger 1918–1920 |
 | Limit bar, voter figures | the limit moves a frame figure by less than half its within-night spread: `snr_weight` 10.2 %, `psf_signal` 7.2 % at p90; median SNR fails on every version and is no frame-quality figure (§8.3, §12.1) | controller 2026-12-12, V1b R7b, ledger 1888–1899 |
@@ -128,7 +129,7 @@ Anti-goals
 | Peers | the frame set (the pointing, never OBJECT) on the same setup (camera + telescope); the relative Trailed rule over all its nights; chi-z, the background rule and Defocused's frame rule on the frame's own night with the same filter and exposure; no frame set → today's group key; at least 5 frames (§5.9) | all nights for the relative rule: owner 2026-12-12; chi-z on the own night: controller 2026-12-12, SPEC r4 (ledger 2035–2036); the rest: controller 2026-12-12, V1c |
 | Trailed, relative | frame eccentricity minus its all-nights peers' median ≥ 0.10 → Trailed, "more oval than its peers"; ecc ≥ 0.88 and chi-z ≥ 5.6 (among own-night peers) stay (§5.9) | controller 2026-12-12, V1c; chi-z's peers: controller 2026-12-12, SPEC r4; 5.6 as R2's text says: V1b, ledger 1901 |
 | Trail evidence | \|⟨χ⟩\| over the shape voters (Bernstein & Jarvis 2002) replaces trail R² (§5.1, §5.9) | controller 2026-12-12, V1a R5, ledger 1852 |
-| Whole nights | a night of mildly oval stars equal to the object's other nights: no verdict, the user's call on the Analysis chart; a night softer than the setup's best nights: a night note, no frame verdict (§5.9) | owner 2026-12-12 |
+| Whole nights | a night of mildly oval stars equal to the object's other nights: no verdict, the user's call on the Analysis chart; a night of soft stars: no note, no mark, no verdict; the night shows its figure (median FWHM) beside the setup's best nights' figure, and the user judges (§5.9) | owner 2026-12-12; the figure instead of a note: owner 2026-12-13 |
 | Defocused, Bright sky, optics | Defocused only on a normal sky; "low in the sky" is a Bright sky reason; optics gets no verdict in this port; no dew verdict (§5.9, §10); Bright sky reads the measurement's own sky median | controller 2026-12-12, V1c; no dew: V1a R1, ledger 1836; own sky: V1b, ledger 1902 |
 | Two hosts' pixels | each host measures its own pixels (Analysis the raw light, stacking the calibrated light); the OSC calibrated mosaic is kept, one recalibration | owner 2026-12-10 (Q4), ledger 1600 |
 | Public texts | no PixInsight figures in release notes or issues; compare against truth and the previous version | owner 2026-12-10, ledger 1600 |
@@ -146,7 +147,7 @@ Anti-goals
 | Exact finish + bar | fit of record = P1 + exact finish (arm X); B6 owner bar ×1.15, re-measured on release code | owner «Точный финиш, ×1.15», ledger 1437 |
 | R | the per-seed own-scale rescue is taken | E8a decision, ledger 1492 |
 | Prep speed | number-preserving; the bar's denominator is the released Measure | E8a decision, ledger 1493; E6c next step, ledger 1440 |
-| One path of record | X + R + E8c (9cfad12, = ef1c1fd at default); with the limit, the screen in both hosts and the shape figures: rustafits `diag/one-yardstick` 3aaab3a with `--cap-rule voters --s3-screen 1 --shape 1 --s6 1 --v1 1 --depth voters --screen-m 0.6` (Appendix A; controller, 2026-12-12, F3); a1833ad held the limit and shape figures, and the V1 rulings above came after it, on d3cfc10, 66fa35a and 3aaab3a (header, §12.2) (controller, 2026-12-12, SPEC r4.2) | E8c decision, ledger 1510; E-phase close, ledger 1541; S5 r2, ledger 1732; head: controller, 2026-12-12, SPEC r4.2 |
+| One path of record | X + R + E8c (9cfad12, = ef1c1fd at default); with the limit, the screen in both hosts and the shape figures: rustafits `diag/one-yardstick` 3aaab3a with `--cap-rule voters --s3-screen 1 --shape 1 --s6 1 --v1 1 --v1-ext-vote 1 --depth voters --screen-m 0.6` (Appendix A; controller, 2026-12-12, F3), plus `--v1-ext-vote 1` (controller, 2026-12-12, R6-REVERT); a1833ad held the limit and shape figures, and the V1 rulings above came after it, on d3cfc10, 66fa35a and 3aaab3a (header, §12.2) (controller, 2026-12-12, SPEC r4.2) | E8c decision, ledger 1510; E-phase close, ledger 1541; S5 r2, ledger 1732; head: controller, 2026-12-12, SPEC r4.2 |
 | β lower bound | stays 1.5 | E8d decision, ledger 1538 |
 | #4 | ships with #5 in one starloom release | owner 2026-12-06, ledger 6 |
 
@@ -229,6 +230,22 @@ header and so no shot term, is not kept. The reason: it makes the figure depend 
 writes EGAIN, ×1.62 (median) on the 517 frames without it, so two identical cameras would read 1.6× apart; that
 breaks the collab gate across members and any comparison across rigs (ledger 1884).
 
+**Raw or calibrated: the host does not guess** (controller, 2026-12-13, DOMAIN RULING r2, refining r1). The gain rule picks the
+cell estimate only on a raw frame, so the domain a host passes decides the gain. One rustafits function decides a file's domain
+by its sample format: integer samples (FITS BITPIX 8 / 16 / 32; XISF UInt8 / UInt16 / UInt32) are `RawAdu`; float samples
+(FITS -32 / -64; XISF Float32 / Float64) are `Calibrated`; the header gain is the stated gain. `star_dump` and Analysis (Task 18)
+call it. starloom passes `Calibrated` with the host's gain for a plane it calibrated (any master applied: the cell estimate is not
+valid on flat-divided data; DOMAIN RULING r1, host part), and the file's domain from the same function for a plane it did not
+calibrate (Task 11a). The probe decides by its reader's output kind, not by the file: FITS BITPIX 8 / 16 read as raw, BITPIX 32,
+-32 and -64 as calibrated, and every XISF as calibrated, because the XISF reader returns Float32 for every sample format. That
+is wrong for an integer XISF and a BITPIX 32 FITS. Evidence: the corpus file `test.xisf` is a N.I.N.A. raw light (ATR2600C, GAIN
+101, OFFSET 200, RGGB, UInt16, no EGAIN); the probe measured it as calibrated with the sky-ratio gain 2.1363 e/ADU, and the sky
+ratio on raw data counts the bias pedestal as signal (an IMX571 at gain 101 is near 0.25 e/ADU in 16-bit units). V2's 8 959
+verdict frames are all FITS read as raw, no XISF, so the rule touches no verdict frame. It is a ruled departure from the record
+(§8.2). Cost if wrong: an integer-sample file that was in fact calibrated gets the cell estimate instead of the sky ratio (the
+sky ratio only if the estimate fails); the gain source is recorded per frame, and Task 24's gain gate (the host's gain against
+the probe's gain column) stays the backstop.
+
 ### 4.4 The fit of record
 
 One elliptical Moffat per star (Moffat 1969), parametrised by the FWHM along two axes, β free in [1.5, 10] (ln β
@@ -265,13 +282,14 @@ An accepted fit votes when its aperture SNR (Howell 1989) over r = max(1.5 × th
 and it carries none of saturated, faint, β fixed, Gaussian-limit refused, Gaussian-limit weak, β at the upper bound
 (`vote_bhi` 0).
 
-**Extended seeds do not vote** (controller, 2026-12-12, V1a R6; ledger 1853). A fit whose seed the detection flagged
-extended (§4.2) does not vote, and the extended seeds' share is reported per frame. The reason: today's statistic
-leaves extended seeds out, while on the one path they voted, up to 1 029 on one frame (S6, ledger 1796); trail
-fragments flagged extended stop voting too (V1b, ledger 1881). V1b accepted it (ledger 1903–1906): FWHM moves 0.05 %
-(median) on frames whose extended share is under 0.05, and dense fields read 1.7–18 % lower (IC 5146: −14 to −18 %),
-as production's statistic does. The record's numbers in this section and in §4.6 were measured before R6; B1 and B3
-are re-scored with it (§8.3), and these numbers are re-measured at 3aaab3a with the flags of record before any port code; the values here stand until then (controller, 2026-12-12, SPEC r4.2).
+**Extended seeds vote; R6 is reverted** (controller, 2026-12-12, R6-REVERT). V1a's R6 (ledger 1853) withdrew the vote of a fit whose seed the detection flagged
+extended (§4.2). V1b accepted it (ledger 1903–1906) and 3aaab3a carries it; Task 0f then reverted it, and an extended seed votes as it did in
+the record (a1833ad, d3cfc10). The reason: R6 raised B1's error against synthetic truth from 2.05 % to 19.05 % and T3 wide's from 1.35 % to
+4.51 %, and B7's two frames (10-12:S:0016 and 10-12:H:0110) lost their figure; its benefit (dense fields reading 4–18 % lower in FWHM) was judged
+only by agreement with production's statistic, which is no referee. The evidence: `port/rec3/trace/out/ident-xv.txt` and
+`task-0f-report-r2.md`. The extended seeds' share is still reported per frame as a verdict signal (`ext_share`); it is a signal, not a vote rule.
+The detection's flag is the root of the harm, not the vote (§10, E). The record's numbers in this section and in §4.6 stand as written:
+with R6 off, 3aaab3a equals the record on every figure (76 of 76 comparisons, 0 cells; Task 0f), so nothing here is re-measured (controller, 2026-12-12, R6-REVERT).
 
 **FWHM.** The frame figure is the median over the kept voters of each voter's effective FWHM: the fitted profile
 convolved with the 1 × 1 px box (Gauss–Legendre 4 × 4 on each of 2 × 2 quarters), the half maximum found by bisection
@@ -540,7 +558,7 @@ definitions (ledger 1786–1796); V1 settled them:
   1918–1920).
 - `snr_weight` is computed in one unit system; today's mixes the native-unit sky with working-unit flux and noise. This
   changes no number on an all-raw set (ledger 1795, 1887).
-- The voters exclude extended seeds (§4.5; V1a R6).
+- The voters include extended seeds, as the record had them (§4.5; V1a's R6 withdrew their vote and was reverted, controller, 2026-12-12, R6-REVERT).
 - Trail R² is no longer the trail evidence: |⟨χ⟩| over the shape voters replaces it (controller, 2026-12-12, V1a R5;
   ledger 1852). Under the limit |⟨χ⟩|'s p90 drifts 0.0097, against 26 % for trail R². What the `trail_r_squared`
   column holds after the port is left to the plan, with the verdicts' storage (§5.9).
@@ -707,7 +725,11 @@ diag Quality step reads) and A the fitted amplitude. It is unweighted, as today'
 (`DetectionConfig::min_snr`) and the eccentricity cut on the raw per-star `StarFit::eccentricity()` ≤ 0.8
 (`max_eccentricity`), never the debiased one. The reason: the definition and the cut's meaning, the fit's RMS residual
 as a fraction of its amplitude, stay the same. Only the pixels behind it move: the new window runs to the star's sky
-edge (up to 64 px), so on a given star 1 / residual can read differently from today's. The registration bar judges the
+edge (up to 64 px), so on a given star 1 / residual can read differently from today's. The n is the complement of the post-fit
+clip: the pixels Quality's step keeps, within 3.5 sigma_c of the polished model, not the pixels the final fit weighed. They differ
+at the margin: a pixel clipped in the clip round (weight 0 in the polish) that lies within 3.5 sigma_c of the polished model enters
+n, and one at 3.4 sigma_c before the polish and 3.6 after leaves it (the clip also moves with A). This is what "the values the
+diag Quality step reads" meant (controller, 2026-12-13, Task 6c review finding 3; `task-6c-review-r1.md`). The registration bar judges the
 population the cut keeps (§8.3). No change of meaning is proposed.
 
 ### 5.4 Weights, rejection and the common set
@@ -784,7 +806,7 @@ verdict that makes a frame unusable (not measured, then trailed, then defocused)
 over Not measured and Trailed only. A frame with more than one verdict withholds the union of
 what each withholds, so a bright-sky frame that is also trailed has no figures (controller, 2026-12-12, V1c). The
 reason: each verdict says what it withholds, and a second verdict must not restore figures the first withheld. The
-night note of §5.9 is not a frame verdict and withholds nothing. Such a frame's withheld figures, every figure read
+night figure of §5.9 is not a frame verdict and withholds nothing (owner, 2026-12-13: a figure, no note). Such a frame's withheld figures, every figure read
 from the voters (§5.1), are stored as NULL.
 The one exception is the trail verdict's evidence, kept whenever it could be computed: it is not a star figure
 (controller, 2026-12-11). r3.1 named `trail_r_squared` here; since V1a R5 the evidence is |⟨χ⟩| (§5.1; ledger 1852).
@@ -901,8 +923,9 @@ V1a's and V1b's, on the diag branch (rustafits `diag/one-yardstick` 3aaab3a, `--
 and 0 cross-class; 0 of 906 verdicts change at N 1000, and the controller's own judge differs on 0 of 906 (V1b r2,
 ledger 1913–1916). The ephemeris matches astropy within 0.012° (sun), 0.156° (moon) and 0.0014 in illuminated
 fraction, with 0 reason differences (V1b, ledger 1878). This section writes in the rulings on the owner's V1c labels
-and invents no method beyond them. Where a number is left to the plan, the plan's verdict task sets it on a catalog
-copy before the port's acceptance run, and this section names its input.
+and invents no method beyond them. Where a number was left to the plan, the plan's verdict task (Task V2, done) set it on the
+owner's labels and a catalog copy before the port's acceptance run, and the numbers of record are written below (controller,
+2026-12-12, V2).
 
 **The verdicts** (controller, 2026-12-12, V1c, unless marked).
 - **Trailed.** Withholds every figure read from the voters (§5.8).
@@ -934,8 +957,8 @@ copy before the port's acceptance run, and this section names its input.
 - **Own-night peers**: the frame set, setup, filter and exposure, on the frame's own night. They are read by:
   - chi-z (controller, 2026-12-12, SPEC r4; ledger 2035–2036). The reason: its 5.6 was set on own-night groups and is
     validated only there, and the relative rule over all nights already catches a night worse than the object's
-    others. The plan's verdict task scores the all-nights variant on the owner's labels and switches only if it adds
-    owner-trailed entries with no fire on an owner-normal one. Cost if wrong: none on the labels; the relative rule
+    others. Settled by Task V2: the all-nights variant adds no owner-trailed entry and drops entry 88, so chi-z's
+    peers are its own night (controller, 2026-12-12, V2). Cost if wrong: none on the labels; the relative rule
     covers it.
   - Bright sky (controller, 2026-12-12, V1c). The reason: an all-nights base added 5 false fires on the labels (a
     LDN 1272 night brighter than its other night: entries 30, 42, 53, 80, 96), and the sky changes from night to
@@ -960,7 +983,11 @@ The reasons:
   owner-trailed, 11 and 69 at 5.6–6.05 are not.
 - The relative rule adds 11 owner-trailed frames (14, 25, 28, 30, 42, 44, 66, 74, 78, 80, 84). It adds no fire on a
   frame the owner calls normal: entry 69, owner normal, already fires on chi-z, and its other fires are frames the
-  owner calls bright or defocused.
+  owner calls bright or defocused. Task V2 confirms it: 69 fires on chi-z (z 6.25; V1c's known chi-z false fire, z 6.05
+  there), so the relative rule adds none. The relative rule has **no absolute floor** (controller, 2026-12-12, V2): below
+  eccentricity 0.6 it fires on 69, 51 and 41 (not trailed to the owner), but owner-trailed 42 reads 0.596 (a lone axis), so
+  a floor would be fitted on 2–3 points. A watch item for the owner's smoke (Task 24's owner check): 197 of the 1 232
+  relative-rule fires in V2 are on stars rounder than 0.6.
 - The eccentricity bar alone catches whole-night trails, which no peer rule sees when every peer trails (V1c r1: 68
   of 104 held-out Trailed frames lie in four whole nights, median eccentricity 0.92–0.94, an axis ratio of 0.39 or
   less; ledger 1928).
@@ -981,24 +1008,39 @@ telescopes on one camera apart (§10).
   defect and 89 % for any defect (ledger 1994–1999).
 - A frame softer than its own night keeps today's rule: FWHM ≥ 1.34 × its own-night peers' median and a star count
   ≤ 0.70 × theirs (V1a R2, ledger 1843).
-- **A night softer than the setup's best nights** gets a note on the frame set's night, "soft stars all night (focus
-  or seeing)", and no frame verdict (owner, 2026-12-12, ledger 2015: the comparison with the setup's best nights).
-  The reference is, per setup and filter, the FWHM of its best nights over the catalog. The percentile that picks the
-  best nights and the margin are set by the plan's verdict task on a catalog copy. Its input is the owner's
-  whole-night soft entries 60, 29, 2, 3, 95 and 24, whose FWHM is 0.92–1.21 of their own night's, so no own-night
-  rule sees them (ledger 1999–2000). The note withholds nothing (§5.8); the plan names where it is stored and shown.
+- **A night's figure beside the setup's best nights' figure** (owner, 2026-12-13: «Только цифра, без пометки»; it replaces
+  the "soft stars all night (focus or seeing)" note of r4.3, which the owner asked for on 2026-12-12, ledger 2015). No
+  note, no mark, no frame verdict, nothing judged: a night shows its figure, the median FWHM of its frames that carry
+  no Trailed and no Not measured verdict, beside the reference, the figure of the setup's best nights, per setup,
+  filter and binning over the catalog; the user judges, as with the Defocused figures. The reference is the 20th
+  percentile (nearest rank) of the night figures of that setup, filter and binning, shown only when the key has at
+  least 5 nights, so `FOCUS_BEST_PERCENTILE` is 20 and there is no margin (`FOCUS_MARGIN` is deleted) (controller,
+  2026-12-12, V2). The reason it is a figure and not a note: on the owner's labels a night's FWHM does not tell focus from
+  seeing (entry 2's night reads 1.67 px against owner-normal 12's 1.61 px, and owner-normal 100 at 2.55 px is softer
+  than the defocused 3, 29 and 95), so a note would mislabel a night. The owner's whole-night soft entries 60, 29, 2,
+  3, 95 and 24 have a FWHM of 0.92–1.21 of their own night's, so no own-night rule sees them (ledger 1999–2000); their
+  nights, and the owner-normal entries 12 and 100, are the cases that show the figure and the reference. A frame with
+  no frame set has no night figure. The figure withholds nothing (§5.8); the plan names where it is computed and shown.
 
 **Bright sky** (controller, 2026-12-12, V1c, unless marked).
 - The test reads the frame's background, the measurement's own sky median (V1b, ledger 1902), against its background
   peers' median. Today's bar is 1.38 (V1a R2, ledger 1844). An own-night ratio ≥ 1.20 catches 31 of the 33
   owner-bright entries, with 11 others, all from mixed-pointing groups (which the frame-set peers remove) or frames
-  the owner gave another defect, plus entry 12 (owner normal, ratio 2.34). The final bar is set by the plan's verdict
-  task after the peer change, on these labels. Precision today: 64 % for the same defect, 88 % for any.
+  the owner gave another defect, plus entry 12 (owner normal, ratio 2.34). Precision today: 64 % for the same defect,
+  88 % for any. **The bar of record is `BRIGHT_SKY` 1.20** (controller, 2026-12-12, V2), not the rule's 1.15: the catches are
+  flat at 30 and 33 from 1.15 to 1.20 with the same label fires (12 normal; 3, 28 and 49 another defect), so the 142 extra
+  fires at 1.15 (630 against 488) have no label behind them, and a tie goes to fewer fires. Cost if wrong: none on the labels.
 - **Low in the sky is a reason**, not its own verdict and not "no verdict". The owner called the altitude-gradient
   frames bright (entries 81, 98, 72, 92, 24; M 45 2023-10-20 and 2023-10-21, 2024-05-06 Slot 0): their background
   tracks the target's altitude through the session, on 2023-10-20 with the moon below −14° (V1c r1, ledger
-  1935–1937). The test reads the target's altitude from its RA/Dec and the site (V1c r1, `v1c/ctl/alt_bs.py`). The
-  altitude rule that names the reason is set by the plan's verdict task; its input is those entries and sessions.
+  1935–1937). The test reads the target's altitude from its RA/Dec and the site (V1c r1, `v1c/ctl/alt_bs.py`). **The
+  altitude of record is `LOW_ALT_DEG` 30** (airmass 2.0), a label only: it fires nothing, and the precedence of the
+  reasons is twilight, then moonlight, then low in the sky, then unknown (controller, 2026-12-12, V2). The reason: it is a
+  convention from physics, not fitted. By Krisciunas & Schaefer 1991 the dark-sky term B_zen·10^(−0.4k(X−1))·X (k 0.172)
+  puts the sky at X = 2 near 1.7 times the zenith's and 1.47 times a night centred at 55°, past the bar. The data: Slot 0
+  2024-05-06's 10 fires (20.1–27.8°) read "low in the sky" and its quiet frames start at 28.6°; M 45 2023-10-20's 15 fires
+  (47.7–54.5°, quiet frames interleaved at the same altitudes) stay "unknown", rightly; 29 of the 138 unknown fires with an
+  altitude are renamed, and entries 24 (20.1°) and 97 (22.2°) read low.
 - With no site the reason is unknown, since twilight, moonlight and altitude all need the site; 39 % of the
   held-out frames carry none (§10).
 
@@ -1105,7 +1147,7 @@ limit, and that work changed the design. In order:
   figures as V1 ruled them (header (controller, 2026-12-12, SPEC r4.2)).
 - **V0–V1c** (ledger 1655–2036; §5.9). V0 chose bad frames by eye and the owner corrected them. V1a measured the
   verdict signals on those labels, and the controller ruled R1–R8 (2026-12-12). For the figures: |⟨χ⟩| replaces trail
-  R² as the trail evidence (R5), extended seeds do not vote (R6, §4.5), and the SNR family keeps S6's voter
+  R² as the trail evidence (R5), extended seeds do not vote (R6; reverted after Task 0f, §4.5), and the SNR family keeps S6's voter
   definitions in one unit system (R7, §5.1). V1b built the signals, the judge and the ephemeris on 66fa35a; the
   controller reverted R7's gain fix (R7a, §4.3) and re-based the limit bar on the within-night spread (R7b, §8.3). V1b
   r2 (3aaab3a) carries R7a, `TRAIL_CHI_Z` 5.6 and the own sky. With `--v1 0` the probe gives d3cfc10's cells (0 of
@@ -1133,8 +1175,8 @@ the measurement of a frame in memory; `detect-bench/s3/cost-summary.txt`). The o
   scale to about 2.6 h and 19.5 h at the default 1000. This is an estimate. The port re-times Analysis on its own build (§8.3) (controller, 2026-12-11).
 
 References for §8.2. Task 0's capped runs of `ef1c1fd` are replaced by fresh runs of the pinned probe
-`oy_probe-3aaab3a`, with the flags of record plus `--cap-rule voters --s3-screen 1 --shape 1 --s6 1 --v1 1 --depth voters --screen-m 0.6` (Appendix A; controller, 2026-12-12, F3), made again at 3aaab3a before any
-port code, a plan task (controller, 2026-12-12, SPEC r4.2); the numbers measured on a1833ad before R6 (§4.5, §4.6, the Limit and Shape truth rows of §8.3), and the Haze row of §8.3, measured by S6 on d3cfc10 before R6 (controller, 2026-12-12, F3), are re-measured there, and the spec's values stand until then. They run
+`oy_probe-3aaab3a`, with the flags of record plus `--cap-rule voters --s3-screen 1 --shape 1 --s6 1 --v1 1 --v1-ext-vote 1 --depth voters --screen-m 0.6` (Appendix A; controller, 2026-12-12, F3; `--v1-ext-vote 1`: controller, 2026-12-12, R6-REVERT), made again at 3aaab3a before any
+port code, a plan task (controller, 2026-12-12, SPEC r4.2); the numbers measured on a1833ad before R6 (§4.5, §4.6, the Limit and Shape truth rows of §8.3), and the Haze row of §8.3, measured by S6 on d3cfc10 before R6 (controller, 2026-12-12, F3), stand as written: with R6 off (`--v1-ext-vote 1`), 3aaab3a equals them on every figure (76 of 76 comparisons, 0 cells; Task 0f) (controller, 2026-12-12, R6-REVERT). They run
 on every set: lab v2 (440), B1 (45), corpus (142), Horse C11 (106), Bubble (49), B6 (31), T5 (22), T3 nebula (12),
 T3 wide (90), and the OSC sets (Markarian T5, singles OSC, lab OSC families). They run at N = 1000 and N = 9000 (the
 hosts' defaults) and uncapped (N = 1 000 000, every weight 1). The references cover N 1000 and 9000 (the two defaults) and N 1 000 000, where no limit binds (controller, 2026-12-11).
@@ -1150,10 +1192,10 @@ Two checks of the record (SPEC r2 controller decision 6, F9), carried over:
 
 The port, at the record's parameters, reproduces `oy_probe-3aaab3a` (controller, 2026-12-12, SPEC r4.2) run with the
 flags of record (Appendix A: the E-phase flags plus V1c's `--cap-rule voters --s3-screen 1 --shape 1 --s6 1 --v1 1
---depth voters --screen-m 0.6`; controller, 2026-12-12, F3) bit for bit, against §8.1's references, on every set of §8.1 and at each N there. It covers every non-timing
+--depth voters --screen-m 0.6`; controller, 2026-12-12, F3; plus `--v1-ext-vote 1`, controller, 2026-12-12, R6-REVERT) bit for bit, against §8.1's references, on every set of §8.1 and at each N there. It covers every non-timing
 output column: the frame figure, the pre-pixel figure, β, eccentricity, the shape voter count and covariance flag
 (`oy_shape_n`, `oy_shape_cov`), voting, accepted, fitted, seeds, found, LM iterations and evaluations, gain and its
-source. It also covers every per-star dump record (`--dump-exact 1`). The probe's Full depth with `--s3-screen 1` and
+source. It also covers every per-star dump record (`--dump-exact 1`), by the contract below (controller, 2026-12-13, 7a-IDENTITY). The probe's Full depth with `--s3-screen 1` and
 its Voters depth give the same cells (S5 r1 (h)), so one depth is proven. This replaces r2's three arms (Full, Voters,
 Voters + completion) at the old cap of 9000 seeds. The port's weights are proven by rule D's unit tests (determinism, R / visited, the cut at the N-th voter) and by the identity of the weighted FWHM column (controller, 2026-12-11).
 The identity covers only what the probe of record holds. 3aaab3a holds the columns above, the D-weighted HFR,
@@ -1167,6 +1209,33 @@ Equality is byte equality of the probe's TSV cells and dump files at the
 probe's own print precision, the standard every E-phase identity used (E8c S1: "29 716 cells, 0 differ"). The
 reference outputs are fresh runs of the pinned probe. A difference is a defect of the port unless the controller rules
 it a fix; a fix re-runs the bars it touches.
+
+**The contract of the per-star identity** (controller, 2026-12-13, 7a-IDENTITY; Task 6b review). The port's contract is the
+measurement, not the probe's diagnostics. `cmp_port.py --contract` compares, on every row, `seed_x`, `seed_y`, `reason` and
+`cand`. On accepted rows it also compares `x y fwhm_maj fwhm_min theta beta amp bg snr feff pre_snr weight`, `SAT`, and the voter,
+block and Gaussian status (the probe's flag bits mapped to `VOTER`, `BLOCK`, `GAUSSIAN`); on accepted voter rows, also `sig_cov`,
+the per-star sigma_d (Task 7y). The figure columns of every frame are bit-compared, in Tasks 7s, 7v and 7c. Not in the contract: a
+refused row's parameter columns, and the probe's diagnostic bits `F_SCATTER`, `F_SLOPE`, `F_BFIX` and `F_GREW`. The port's
+`StarOutcome` cannot reproduce them (Task 6b review findings 1 and 2: the probe's scatter and slope bits, `F_BFIX` on early refusals
+and `F_GREW` are its dump's own; a refused row's `theta` and `beta` have another NaN spelling). An unmeasured `fwhm_eff` or `pre_snr`
+is `None`, which the dump writer prints as NaN.
+Cost if wrong: a fit-path divergence that ends in the same refusal reason goes unseen on a refused row. Every accepted row and every
+reason are still compared, and the frame figures are bit-compared, so a divergence that reaches a number is caught. At a binding
+star limit the tool takes `--max-stars N`: the reference block is the candidates up to the ceil(N/2)-th voter (rule D's definition; a
+`weight` of 1 also marks a whole frame's rest fits). A missing full-precision column on either side fails the run, and so does an
+empty folder. The expected fixture files of Task 7c stay the probe's (`port/ref3/fixtures/`: the record is the truth) and are
+compared by the same contract plus every figure column.
+
+**Ruled departures from the record** (controller, 2026-12-13). Where the port differs from the probe by a ruling, the identity
+expects the difference, and each ruling carries its evidence and its cost:
+
+1. **None, not 0** (Task 7s + 7v review, ruling 5). A measured frame whose HFR, SNR, flux or peak has no finite value, or whose
+   noise or sky median is at most 0 (`snr_weight`, `psf_signal`), reads `None`, where the probe printed 0. Evidence: a value that
+   cannot be computed is not measured (§5.2, "not measured is explicit"), and a 0 would read as the worst frame and weigh it out
+   silently. Cost if wrong: hosts see `None` where the probe saw 0; Tasks 11a, 18 and 19 handle `None` as not measured.
+2. **The domain by sample format** (DOMAIN RULING r2; §4.3). Integer-sample XISF and BITPIX 32 FITS files are measured as raw, where
+   the probe read them as calibrated. Evidence: the `test.xisf` case of §4.3. Cost if wrong: a calibrated integer file takes the cell
+   estimate. Task 7c's full identity expects exactly these files to differ, and no others.
 
 Platforms (SPEC r2 controller decision 6, F8). The proof against the probe runs on the dev Mac (aarch64-macos) only.
 In the repository, the port's unit tests pin the output on small committed fixture files by `f64::to_bits`, recorded
@@ -1188,20 +1257,20 @@ built with the release profile (SPEC r2 controller decision 1).
 
 | Bar | As ruled | Run on |
 | ---- | ---- | ---- |
-| B1 | every measurable scene within ±5 % of truth; contaminants ≤ 2 %; P6 right or not measured | §8.1's references (held by the record: S3 (a) at N 1000–9000, S5 (n) with the shape figures, both before R6); re-scored on the port's output in Task 24, with R6 (extended seeds do not vote, §4.5; V1b, ledger 1906) |
+| B1 | every measurable scene within ±5 % of truth; contaminants ≤ 2 %; P6 right or not measured | §8.1's references (held by the record: S3 (a) at N 1000–9000, S5 (n) with the shape figures, both before R6, and equal to 3aaab3a with R6 off); re-scored on the port's output in Task 24, extended seeds voting (R6 reverted, §4.5) (controller, 2026-12-12, R6-REVERT) |
 | B2 | per set not worse than production against PixInsight, tie < 1.5 pts; no lost plane | as B1. The bar text is the owner's (2026-12-09) and stays. The port is scored as "no plane lost that the record keeps": the record itself loses the hairline plane `…0010`, an artefact of that reference, reported to the owner at E7 (ledger 1469–1470), and that one plane is named as the exception; the owner confirmed it (owner, 2026-12-12; §12.1) (controller, 2026-12-11, F2 #6). The reason: the record does not meet "no lost plane" as written (S3 report (a): "B2 LOST 1 (all as the uncapped record)"). |
-| B3 | per lab family median and p90 vs the pixel-recorded truth not worse than production, tie < 1.5 pts | as B1, re-scored with R6 (ledger 1906) |
+| B3 | per lab family median and p90 vs the pixel-recorded truth not worse than production, tie < 1.5 pts | as B1, re-scored with the extended seeds voting (R6 reverted, §4.5) (controller, 2026-12-12, R6-REVERT) |
 | B4 | nebula: no runaway widths | as B1 |
 | B7 | the reporter's frames: the 11 within ±10 % of the reference or not measured; the rest not worse, tie < 1.5 pts | as B1 |
 | T3 wide | against its truth CSVs: frames not measured and the worst error, not worse than the uncapped record (E8a: 90 of 90 measured, worst 1.35 %) | as B1 |
 | Screen (one depth) | the screen drops no voter: the record's figure columns with and without the screen are equal, 0 cells (B6 31 frames, ledger 1689; S5 r1 (h), 949 frames), and the minimum voter pre-fit SNR is 0.846 ν₀ over 902 357 voters (S4) | the record (done); the port has no unscreened path, so nothing re-runs This is proven on the record and by identity (§8.2) (controller, 2026-12-11). |
-| Limit (rule D) | on binding real frames (not whole, §4.6; F2 #8: the record's counts below took uncapped voters > N, which differs only on a frame with exactly N voters), the three trailed frames apart (§5.9), against the same build uncapped: at N 1000 and N 2000, 0 frames past 0.02 in eccentricity and ≤ 8 past 3 % in β (S5 (l)); FWHM_eff 0 frames past 1.5 %, every group's FWHM ρ ≥ 0.95, 0 worst-20 % swaps, 0 flips past 1.15 × the group median (S3 (c), (d)); no good frame loses its figure (S3 (b)); N 250 and N 500 reported. Record: N 1000 0 / 5 and N 2000 0 / 5 (134 and 101 frames); N 500 1 / 17, N 250 9 / 40; FWHM 0 past 1.5 % (measured on a1833ad before R6; re-measured at 3aaab3a before any port code, these values stand until then (controller, 2026-12-12, SPEC r4.2)). These are the absolute results the record met; the port must meet them (controller, 2026-12-11). | §8.1's references; the port's output (Task 24) |
+| Limit (rule D) | on binding real frames (not whole, §4.6; F2 #8: the record's counts below took uncapped voters > N, which differs only on a frame with exactly N voters), the three trailed frames apart (§5.9), against the same build uncapped: at N 1000 and N 2000, 0 frames past 0.02 in eccentricity and ≤ 8 past 3 % in β (S5 (l)); FWHM_eff 0 frames past 1.5 %, every group's FWHM ρ ≥ 0.95, 0 worst-20 % swaps, 0 flips past 1.15 × the group median (S3 (c), (d)); no good frame loses its figure (S3 (b)); N 250 and N 500 reported. Record: N 1000 0 / 5 and N 2000 0 / 5 (134 and 101 frames); N 500 1 / 17, N 250 9 / 40; FWHM 0 past 1.5 % (measured on a1833ad before R6; equal at 3aaab3a with R6 off, Task 0f, so these values stand (controller, 2026-12-12, R6-REVERT)). These are the absolute results the record met; the port must meet them (controller, 2026-12-11). | §8.1's references; the port's output (Task 24) |
 | HFR under the limit (S6) | on binding real frames (not whole), the three trailed frames apart, at N 1000 and N 2000 against uncapped: no frame past 1.5 % in `median_hfr` beyond the record's own two (1.599 % and 1.580 %, ledger 1783–1784), each of which the port may not make worse (controller, 2026-12-12, SPEC r4.2) (held to the record, as B2's lost plane is; it replaces "0 frames past 1.5 %", F2 #3). S6: 2 of 125 past 1.5 % at N 1000 (1.599 %, 1.580 %, opposite signs), 0 of 98 at N 2000, p90 0.86 %; accepted as an own bar mis-set by analogy with FWHM_eff; HFR feeds no cull and no gate (controller, 2026-12-11, S6; ledger 1783–1784) | S6's probe (done); the port by identity (§8.2) |
 | Moving figures (S6) | `median_snr`, `snr_weight`, `psf_signal`, `stars_detected` and `trail_r_squared`: old (main 456fa4d's Analysis) against new, and limit against uncapped; per-frame \|Δ\| median / p90 / max reported, no bar; each into §5.8 and §9 (controller, 2026-12-11, F2 #3). S6, old against new uncapped on real frames: star SNR +259 %, SNR weight +2177 %, PSF signal +338 %, HFR 50 % and `stars_detected` 44 % at p90, trail R² +0.31 absolute at the median; limit against uncapped small (`snr_weight` p90 7.3 % at N 1000) (ledger 1785) | S6's probe (done); the port by identity (§8.2) |
 | Voter figures under the limit (R7b) | at N 1000 against uncapped, the limit moves a frame figure by less than half that figure's within-night spread (a robust estimate over 28 groups of at least 5 frames): `snr_weight` p90 ≤ 10.2 % (spread 20.4 %), `psf_signal` p90 ≤ 7.2 % (spread 14.5 %); median SNR reported, no bar (spread 3.7 %, half 1.9 %; it moves 2.9 % even on d3cfc10, so it fails on every version and is no frame-quality figure, §12.1); `snr_weight`'s slope against the zero point reported (controller, 2026-12-12, V1b R7b; ledger 1888–1898). It replaces V1a's 3 %, which was its own measurement (2.92 %) plus 0.08, not a principle (ledger 1889). \|⟨χ⟩\| under the limit: p90 0.0097 (V1a R5, ledger 1852). Record (3aaab3a): `snr_weight` 9.571 %, `psf_signal` 4.660 %, slope +1.765, median SNR 3.30 % (V1b r2, ledger 1914) | the probe (done); the port by identity (§8.2) |
 | Haze (S6) | every real frame's stars dimmed by 0.75 mag, F1 §5's method: the median change of the frame eccentricity within ±0.01 in every eccentricity tier (F1 §2's: under 0.35, 0.35–0.5, above 0.5), on the shape estimator. F1 proposed this bar and r3 left it out; this row answers F2 #12 (controller, 2026-12-11, F2 #3 and #12). S6: −0.0017 / −0.0058 / −0.0055, pass; F1's finer 0.65+ tier −0.0127, reported only (ledger 1781) | S6's probe on the real frames (done) |
 | Not measured in stacking | a frame with fewer than 10 voters, and one with a verdict that withholds figures, takes the `stars_unsaturated == 0` path in `psf_measured`, `formula_weight`, selection's caps and provenance (§5.2); one unit test each (controller, 2026-12-11, F2 #1) | the port's unit tests |
-| Shape truth | synthetic eccentricity (F1's truth classes and matching): round frames ≤ 0.10 at p90 and ≤ 0.15 at most; uniform 0.3 / 0.5 / 0.7 frames within ±0.01; the field-varying frame within ±0.02; coma no further from truth than the record by more than 0.01 (restated from "not below the record", ledger 1718). Synthetic β: the shape voters within ±1 % of truth in every FWHM × β class; faint frames (median voter SNR < 66) within ±1.5 % at the median (S5 handoff r1 §Bars). Record (measured before R6; re-measured at 3aaab3a before any port code, these values stand until then (controller, 2026-12-12, SPEC r4.2)): round p90 0.075, max 0.144; uniform 0.001; field-varying 0.004; coma 0.614 against the record's 0.617, both about 0.06 under truth; β worst class 0.44 %, faint frames −1.19 % | lab v2 synthetic frames; the port's output (Task 24) |
+| Shape truth | synthetic eccentricity (F1's truth classes and matching): round frames ≤ 0.10 at p90 and ≤ 0.15 at most; uniform 0.3 / 0.5 / 0.7 frames within ±0.01; the field-varying frame within ±0.02; coma no further from truth than the record by more than 0.01 (restated from "not below the record", ledger 1718). Synthetic β: the shape voters within ±1 % of truth in every FWHM × β class; faint frames (median voter SNR < 66) within ±1.5 % at the median (S5 handoff r1 §Bars). Record (measured before R6; equal at 3aaab3a with R6 off, Task 0f, so these values stand (controller, 2026-12-12, R6-REVERT)): round p90 0.075, max 0.144; uniform 0.001; field-varying 0.004; coma 0.614 against the record's 0.617, both about 0.06 under truth; β worst class 0.44 %, faint frames −1.19 % | lab v2 synthetic frames; the port's output (Task 24) |
 | Shape culling | against the record, per group: the three trailed frames keep their rank; eccentricity Spearman ≥ 0.90; every worst-fifth change listed with its values; β Spearman reported, not barred (frame β is not a culling input; controller, ledger 1719; record 0.733 and 0.879 in two hc11 groups). Record at N 1000: ranks kept, eccentricity ρ ≥ 0.927 in 13 groups | the port at N 1000 (Task 24) |
 | B5 | master FWHM and SNR on whole groups not worse than production (P5: the reporter's SII group, Horse C11, Markarian), at the default config (LN `local`, PSF weight, the stacking default limit 9000) | branch heads (Task 24) |
 | B6 | Measure wall time ≤ ×1.15 of the released Measure on B6's 31 dense frames, median of 3, two quiet sessions (load < 2.5, idle ≥ 92 %), interleaved. Measured: the port at the stacking default 9000 (rule D, the screen, the shape figures). Denominator: a build of the released rustafits 456fa4d (`measure_plane`, `Mode::All`, Auto, 9000), named with its commit; not the probe's `prod_*` columns, which are reported beside (SPEC r2 controller decision 8). Record: ×1.013, and the shape figures ×1.005 on top (§8.1) | the port built `--release` at the branch head (Task 9; re-run in Task 24 if rustafits moved after Task 9) |
@@ -1211,7 +1280,7 @@ built with the release profile (SPEC r2 controller decision 1).
 | LN | per-frame scale, old against new, reported, with about 13 % fewer of the faintest seeds (§5.5); judged by B5 at master level | branch heads (Task 24) |
 | Masters | the master figure (the screened depth, Mixed, G plane) on the lab's master scenes against the ePSF (pixel-recorded) truth, not worse than production beyond the B3 tie (1.5 pts) | branch heads (Task 24) |
 | Frame verdicts (corpus) | verdict changes counted on the corpus against production; every changed frame looked at (stretched JPG); a round, in-focus frame that becomes Trailed or Defocused = FAIL; M42 `_0054` and hc11 2024-10-06 `L_0010` and `L_0011` read Trailed (ledger 1636; V1a re-gate, ledger 1820); the design is §5.9's | branch heads (Task 24) |
-| Frame verdicts (the owner's labels) | on the owner's 105 labelled entries (`v1c/labels/joined.tsv`), with §5.9's peers: the relative rule ("more oval than its peers") adds no fire on an entry the owner calls normal (V1c: none); chi-z's all-nights variant is scored too and replaces its own-night peers only if it adds owner-trailed entries with no fire on an owner-normal one (controller, 2026-12-12, SPEC r4); per verdict, the precision weighted to frames is reported beside V1c's (Trailed 95 %; Bright sky 64 % same defect, 88 % any; Defocused 22 % and 89 %), and so are the catches of each owner defect. The numbers §5.9 leaves to the plan (the bright-sky bar, the low-in-the-sky altitude rule, the focus reference's percentile and margin) are set by the plan's verdict task on these labels and a catalog copy and fixed before this run; their inputs are named in §5.9 (controller, 2026-12-12, V1c) | the plan's verdict task on the diag branch, then branch heads (Task 24) |
+| Frame verdicts (the owner's labels) | on the owner's 105 labelled entries (`v1c/labels/joined.tsv`), with §5.9's peers: the relative rule ("more oval than its peers") *adds* no fire on an entry the owner calls normal: entry 69 fires on chi-z (V1c's known chi-z false fire), so the relative rule adds none (Task V2: met; no absolute floor, owner-trailed 42 reads eccentricity 0.596; a watch item for the owner's smoke: the relative rule fires on stars rounder than 0.6, 197 of 1 232 in V2) (controller, 2026-12-12, V2); chi-z's peers are its own night, the all-nights variant having added nothing in V2 (controller, 2026-12-12, V2); per verdict, the precision weighted to frames is reported beside V1c's (Trailed 95 %; Bright sky 64 % same defect, 88 % any; Defocused 22 % and 89 %), and so are the catches of each owner defect. The numbers §5.9 left to the plan are set by Task V2 and fixed before this run: `BRIGHT_SKY` 1.20, `LOW_ALT_DEG` 30 (a label only), `FOCUS_BEST_PERCENTILE` 20 (nearest rank, shown at 5 or more nights; no margin, the night shows a figure, not a note) (controller, 2026-12-12, V2; owner, 2026-12-13) | the plan's verdict task on the diag branch, then branch heads (Task 24) |
 | Not-measured frames | no figure a verdict withholds is stored or published as 0, for any withholding verdict; a frame with more than one verdict withholds the union, and a bright-sky frame with no other verdict keeps its figures (§5.8, §5.9; controller, 2026-12-12, V1c); every reader in §5.8's table passes its absent-figure test (a cull never passes, a sort puts absent last, a mean skips absent) (controller, 2026-12-11, F2 #2); reported: the corpus count of frames production measured and the port does not | branch heads (Task 24); the readers' tests |
 | Gain | the host's gain against the probe's `gain` column on every calibrated corpus, Horse C11 and Bubble file; any difference traced before B5 | branch heads (Task 24) |
 | Analysis time | Analysis on raw lights at the default limit 1000 and at 9000 against today's Analysis (budget 500), and a whole catalog's re-analysis time; reported, no bar (S3: ×1.22 and ×1.46, told to the owner, §8.1) | S3 (done); re-timed at the branch heads and reported Ruled: re-timed and reported, with no bar (controller, 2026-12-11). |
@@ -1305,6 +1374,12 @@ Recorded after the close (S3–S5, F1), no arm:
 - β of two estimators is weakly rank-correlated in tight groups (Spearman 0.733 and 0.879 in two hc11 groups), because
   the frame-to-frame spread there is estimator noise around a nearly constant β (S5 r1; controller, ledger 1719).
 
+Recorded after the R6 revert (controller, 2026-12-12, R6-REVERT), no arm:
+- **E, the root defect: the detection's field width.** On soft or contaminated frames the field width is wrong: the mode of the half-maximum
+  reads lands on single-pixel contaminants at about 2 px; a 3.0 px fallback applies when no read is readable; the envelope spread is zero on T3 wide.
+  The knot test, sized from that width, then flags bright, isolated true stars as extended. This feeds `ext_share` and the Structure test behind
+  `stars_detected`; production probably meets it too (not measured). Not in this port (`task-0f-report-r2.md`, option E).
+
 Recorded with the verdicts (V1c, 2026-12-12), no arm:
 - Field-dependent shape (tilt, coma) gets no verdict in this port. The owner marked 8 entries "optics", stars drawn out
   at the edges "like a small smear" (2, 3, 4, 15, 16, 27, 28, 46; on 15 only the edges), and keeps them apart from
@@ -1371,8 +1446,9 @@ Recorded with the verdicts (V1c, 2026-12-12), no arm:
   §8.2's identity runs on it. TFlux and the star counts are weighted sums (§5.2), judged in
   the binding-limit run; the aperture correction is judged through B5 and the consumers' tests. The frame verdicts
   have their own bars (§8.3; SPEC r2 controller decision 5).
-- **Extended seeds no longer vote** (V1a R6; §4.5). The record's bars were met before R6, which moves FWHM by up to
-  18 % on dense fields (IC 5146: −14 to −18 %); B1 and B3 are re-scored with it at Task 24 (V1b, ledger 1906).
+- **Extended seeds vote again** (V1a's R6, reverted after Task 0f; §4.5). V1a's R6 would have moved FWHM by up to 18 % on dense fields
+  (IC 5146: −14 to −18 %); it is reverted, so the record's bars stand as measured, and B1 and B3 are re-scored at Task 24 with the extended seeds
+  voting (controller, 2026-12-12, R6-REVERT).
 - **The star SNR's gain on frames without a header gain** (V1b R7a; §4.3). It carries a shot term from the cell
   estimate, so its error is the estimate's error; the fit's weights already rely on that estimate (ledger 1886).
 - **Registration's SNR cut on the new window** (§5.3; F2 #11). `residual` keeps today's formula, but over the new
@@ -1410,8 +1486,9 @@ Recorded with the verdicts (V1c, 2026-12-12), no arm:
   §5.9).
 - **The labels**: the owner labelled the 105 entries of the blind folder, 2026-12-12 (ledger 1991–1993; §5.9).
 - **Whole nights**: a whole night of mildly oval stars is the user's call on the Analysis chart; a whole night of soft
-  stars is compared with the setup's best nights; the "more oval than its peers" rule compares a frame with all nights
-  of its object on the setup, 2026-12-12 (ledger 2013–2022; §5.9).
+  stars shows its figure beside the setup's best nights' figure, with no note and no mark, and the owner judges from the figure
+  (owner, 2026-12-13: «Только цифра, без пометки»; it replaces the night note of 2026-12-12); the "more oval than its peers"
+  rule compares a frame with all nights of its object on the setup, 2026-12-12 (ledger 2013–2022; §5.9).
 - **B2's one lost plane** (owner, 2026-12-12): confirmed. The bar's words stay as the owner set them; the port is scored
   "no plane lost that the record keeps", and the hairline plane `…0010`, an artefact of the PixInsight reference
   (reported at E7, ledger 1469–1470), is the one named exception (§8.3).
@@ -1454,32 +1531,41 @@ Recorded with the verdicts (V1c, 2026-12-12), no arm:
   record is 3aaab3a instead, see the item below; controller, 2026-12-12, SPEC r4.2.)
 - **S6** (2026-12-11): the HFR limit bar's miss accepted as an own bar mis-set; the voter definitions held back for V1
   (ledger 1783–1796; §8.1, §8.3).
-- **V1a R5–R8** (2026-12-12): |⟨χ⟩| replaces trail R² as the trail evidence; extended seeds do not vote; the SNR
+- **V1a R5–R8** (2026-12-12): |⟨χ⟩| replaces trail R² as the trail evidence; extended seeds do not vote (R6, reverted after Task 0f, below); the SNR
   family keeps S6's voter definitions in one unit system; the owner's held-out labels are the truth for false alarms
   (ledger 1852–1857; §4.5, §5.1, §5.9).
 - **V1b and V1b r2** (2026-12-12): the star SNR uses the one path's gain (R7a); the limit bar on the voter figures is
   half their within-night spread (R7b); `TRAIL_CHI_Z` 5.6; the background is the measurement's own sky median; R6
-  accepted; V1b's letter misses on its bars 2 and 3 accepted; V1b r2's bar 2 accepted, the gain moving `c` on
+  accepted (then reverted after Task 0f, below); V1b's letter misses on its bars 2 and 3 accepted; V1b r2's bar 2 accepted, the gain moving `c` on
   cells-gain frames (ledger 1880–1906, 1918–1920; §4.3, §4.5, §5.1, §8.3).
 - **The V1c rulings** (2026-12-12): several verdicts per frame, the frame-set peers, the background on the frame's
   own night, the relative Trailed rule at 0.10, Defocused only on a normal sky, "low in the sky" as a Bright sky
   reason, optics apart (§5.9). chi-z reads its own-night peers (controller, 2026-12-12, SPEC r4; ledger 2035–2036).
 - **The head of record** (controller, 2026-12-12, SPEC r4.2): rustafits `diag/one-yardstick` 3aaab3a, binary
   `~/.athenaeum-acc/detect-bench/bin/oy_probe-3aaab3a`. The ledger's last naming was a1833ad (ledger 1732), and r3.1's "S6's head becomes
-  the head of record" (F2 #3) came before S6 stopped. 3aaab3a carries every measurement ruling the port adopts (R5, R6, R7a,
-  `TRAIL_CHI_Z` 5.6, the own sky median) and V1c ran on it. The references and the identity of §8.2 are re-made at 3aaab3a before any
+  the head of record" (F2 #3) came before S6 stopped. 3aaab3a carries every measurement ruling the port adopts (R5, R7a,
+  `TRAIL_CHI_Z` 5.6, the own sky median) and R6, which is switched off by `--v1-ext-vote 1`, and V1c ran on it. The references and the identity of §8.2 are re-made at 3aaab3a before any
   port code (a plan task).
+- **R6 reverted** (controller, 2026-12-12, R6-REVERT): after Task 0f the extended seeds vote again, as the record had them, and the flags of record gain
+  `--v1-ext-vote 1`. R6 raised B1 from 2.05 % to 19.05 % and T3 wide from 1.35 % to 4.51 % against truth, and B7's two frames lost their figure;
+  its benefit was judged only by agreement with production's statistic. With R6 off, 3aaab3a equals the record on every figure (76 of 76
+  comparisons, 0 cells; `port/rec3/trace/out/ident-xv.txt`, `task-0f-report-r1.md`, `task-0f-report-r2.md`), so the record's values stand. The
+  detection's field width is the root defect (§10, E); it is not in this port. The ruling: ledger, `progress.md`, "R6-REVERT".
 - **The HFR bar** is held to the record: no frame past 1.5 % beyond the record's own two, which the port may not make worse (§3, §8.3) (controller, 2026-12-12, SPEC r4.2).
+- **Task V2's numbers of record** (controller, 2026-12-12, V2; owner, 2026-12-13; §5.9, §8.3): chi-z's peers are its own night; `BRIGHT_SKY`
+  1.20 (not the rule's 1.15); `LOW_ALT_DEG` 30, airmass 2.0, a label only, with the precedence twilight, moonlight, low, unknown;
+  `FOCUS_BEST_PERCENTILE` 20 (nearest rank), the reference shown only when the setup, filter and binning have at least 5 nights;
+  `FOCUS_MARGIN` is deleted. The Step 6 bar reads as §8.3 does: the relative rule adds no fire on an owner-normal entry, with no
+  absolute floor. The night note is a night figure (owner, 2026-12-13). Evidence: `task-V2-report-r1.md`.
 
 ### 12.3 Still open
 
 - **What `trail_r_squared` holds** once |⟨χ⟩| is the trail evidence (V1a R5): left to the plan, with the verdicts'
   storage (§5.1, §5.9).
-- **chi-z over all nights**: the verdict task scores it on the owner's labels; it replaces the own-night peers only if
-  it adds owner-trailed entries with no fire on an owner-normal one (§5.9; controller, 2026-12-12, SPEC r4).
-- **The numbers §5.9 leaves to the plan's verdict task**: the bright-sky bar, the altitude rule behind "low in the
-  sky", and the focus reference's percentile and margin, each set on the owner's labels and a catalog copy before
-  the acceptance run (§8.3).
+- **chi-z over all nights** and **the numbers §5.9 left to the plan's verdict task** (the bright-sky bar, the altitude
+  behind "low in the sky", the focus reference's percentile): closed by Task V2, no longer open (§5.9, §12.2; controller,
+  2026-12-12, V2). One watch item stays for the owner's smoke: the relative Trailed rule fires on stars rounder than
+  eccentricity 0.6 (197 of 1 232 fires in V2; §5.9).
 
 ### 12.4 For the owner with the plan
 
@@ -1495,6 +1581,9 @@ The Fable review F2 (2026-12-11) verified on Crossref Oehlert, Cramér, Horvitz 
 Self & Liang, Wilks, Kanzow et al. and Merline & Howell as cited, and Rao's title through its reprint; the older "not
 checked" marks below predate it. Simmons & Stewart, van der Corput and Rao carry the marks of F2 #13 (controller,
 2026-12-11, F2 #13). The reason: every entry states how far it was verified.
+Keys, Hoare, Starck & Murtagh, Holschneider et al., Nielsen and Mardia & Jupp are added in r4.5, as the port's own code cites them
+(`rustafits/src/star_measure`, Tasks 4 to 7y); the Rao, Cramér, Rice and Refregier et al. entries below are the ones `shape.rs` and
+`fit/one.rs` cite, with the titles they give (controller, 2026-12-13, SPEC7).
 
 - Abramowitz, M., & Stegun, I. A. (1964). *Handbook of Mathematical Functions with Formulas, Graphs, and Mathematical
   Tables*. National Bureau of Standards, Applied Mathematics Series 55. (Table 25.4; as cited by the diag code.)
@@ -1523,8 +1612,15 @@ checked" marks below predate it. Simmons & Stewart, van der Corput and Rao carry
   11(10), 657. (The verdict code's ephemeris; as the same file cites it; not checked in this pass (controller, 2026-12-12, SPEC r4.2).)
 - Haldane, J. B. S. (1945). On a method of estimating frequencies. *Biometrika*, 33, 222–225. (Sampling until a fixed
   number of successes; as cited by the diag code `oy/s3cap.rs`; not checked.)
+- Hoare, C. A. R. (1961). Algorithm 65: Find. *Communications of the ACM*, 4(7), 321. (The selection of a median and of an order
+  statistic, as `domain/mesh.rs` and `domain/mrs.rs` cite it; title as the code gives it, not checked on Crossref in this pass
+  (controller, 2026-12-13, SPEC7).)
 - Holland, P. W., & Welsch, R. E. (1977). Robust regression using iteratively reweighted least-squares.
   *Communications in Statistics - Theory and Methods*, 6, 813. doi:10.1080/03610927708827533
+- Holschneider, M., Kronland-Martinet, R., Morlet, J., & Tchamitchian, P. (1989). A real-time algorithm for signal analysis with the
+  help of the wavelet transform. In J.-M. Combes, A. Grossmann, & P. Tchamitchian (Eds.), *Wavelets: Time-Frequency Methods and Phase
+  Space* (pp. 286–297). Springer. (The a trous transform and its B3-spline kernel in `domain/mrs.rs`; not checked on Crossref in this
+  pass (controller, 2026-12-13, SPEC7).)
 - Horvitz, D. G., & Thompson, D. J. (1952). A generalization of sampling without replacement from a finite universe.
   *Journal of the American Statistical Association*, 47, 663–685. (As cited by the S2 handoff and `oy/s2cap.rs`; not
   checked.)
@@ -1537,14 +1633,26 @@ checked" marks below predate it. Simmons & Stewart, van der Corput and Rao carry
 - Kanzow, C., Yamashita, N., & Fukushima, M. (2004). Levenberg–Marquardt methods with strong local convergence
   properties for solving nonlinear equations with convex constraints. *Journal of Computational and Applied
   Mathematics*, 172, 375. (Not checked on Crossref.)
+- Keys, R. G. (1981). Cubic convolution interpolation for digital image processing. *IEEE Transactions on Acoustics, Speech, and
+  Signal Processing*, 29(6), 1153–1160. (The cubic kernel, Catmull-Rom for a = -1/2, which `domain/mesh.rs` interpolates the grid
+  with; not checked on Crossref in this pass (controller, 2026-12-13, SPEC7).)
+- Krisciunas, K., & Schaefer, B. E. (1991). A model of the brightness of moonlight. *Publications of the Astronomical
+  Society of the Pacific*, 103, 1033–1039. (The dark-sky term B_zen·10^(−0.4k(X−1))·X behind `LOW_ALT_DEG` in §5.9; not checked on
+  Crossref (controller, 2026-12-12, V2).)
 - Kuk, A. Y. C. (1988). Estimation of distribution functions and medians under sampling with unequal probabilities.
   *Biometrika*, 75, 97–103. (As cited by the S2 handoff and `oy/s2cap.rs`; not checked.)
 - Lauer, T. R. (1999). The Photometry of Undersampled Point-Spread Functions. *Publications of the Astronomical Society
   of the Pacific*, 111, 1434. doi:10.1086/316460
+- Lieske, J. H., Lederle, T., Fricke, W., & Morando, B. (1977). Expressions for the precession quantities based upon the IAU (1976)
+  system of astronomical constants. *Astronomy & Astrophysics*, 58, 1–16. (The precession of the target's J2000 RA/Dec to the date in
+  the verdict code's `target_altitude_deg`; not checked on Crossref (controller, 2026-12-12, V2).)
 - Lindeberg, T. (1998). Feature Detection with Automatic Scale Selection. *International Journal of Computer Vision*,
   30, 79. doi:10.1023/A:1008045108935
 - Madsen, K., Nielsen, H. B., & Tingleff, O. (2004). *Methods for Non-Linear Least Squares Problems* (2nd ed.).
   Informatics and Mathematical Modelling, Technical University of Denmark. (§3.2; not checked.)
+- Mardia, K. V., & Jupp, P. E. (2000). *Directional Statistics*. Wiley. (Axial data and the doubled angle: why the mean of
+  exp(2 theta) is the right average of orientations, in `signals.rs`, which cites its section 6.3; the book and the section are as the
+  code gives them, not checked in this pass (controller, 2026-12-13, SPEC7).)
 - Marquardt, D. W. (1963). An Algorithm for Least-Squares Estimation of Nonlinear Parameters. *Journal of the Society
   for Industrial and Applied Mathematics*, 11, 431. doi:10.1137/0111030
 - Melchior, P., & Viola, M. (2012). Means of confusion: how pixel noise affects shear estimates for weak gravitational
@@ -1556,6 +1664,9 @@ checked" marks below predate it. Simmons & Stewart, van der Corput and Rao carry
 - National Imagery and Mapping Agency (2000). *Department of Defense World Geodetic System 1984*. NIMA TR8350.2, 3rd edition. (The
   ellipsoid of the verdict code's ephemeris; as rustafits 3aaab3a `src/star_measure/verdict/ephemeris.rs` cites it; not checked in this
   pass (controller, 2026-12-12, SPEC r4.2).)
+- Nielsen, H. B. (1999). *Damping Parameter in Marquardt's Method*. Technical Report IMM-REP-1999-05, Technical University
+  of Denmark. (The update of the damping from the gain ratio, in `fit/lm.rs`; not checked in this pass
+  (controller, 2026-12-13, SPEC7).)
 - Oehlert, G. W. (1992). A note on the delta method. *The American Statistician*, 46(1), 27–29.
   doi:10.1080/00031305.1992.10475842 (not re-checked in this pass)
 - Rao, C. R. (1945). Information and the accuracy attainable in the estimation of statistical parameters. *Bulletin of the
@@ -1575,6 +1686,9 @@ checked" marks below predate it. Simmons & Stewart, van der Corput and Rao carry
   polarization in the presence of low signal-to-noise ratios. *Astronomy and Astrophysics*, 142(1), 100–106. (Verified
   from the bibliographic record (controller, 2026-12-11); F2 #13.) They recommend the maximum-likelihood estimator at
   low SNR and the "maximum" estimator at high SNR; shape voters sit at SNR ≥ 90, where the estimators converge.
+- Starck, J.-L., & Murtagh, F. (1998). Automatic Noise Estimation from the Multiresolution Support. *Publications of the
+  Astronomical Society of the Pacific*, 110, 193–199. (The iterated noise estimate from the finest layer outside the significance
+  mask, in `domain/mrs.rs`; not checked on Crossref in this pass (controller, 2026-12-13, SPEC7).)
 - Stetson, P. B. (1990). On the growth-curve method for calibrating stellar photometry with CCDs. *Publications of the
   Astronomical Society of the Pacific*, 102, 932. doi:10.1086/132719
 - Trujillo, I., Aguerri, J. A. L., Cepa, J., & Gutiérrez, C. M. (2001). The effects of seeing on Sérsic profiles - II.
@@ -1607,8 +1721,8 @@ Probe flags of record (`e4g/flags-final.txt`, OY1's setting, E6a/E6c/E8a levers,
 
 Head of record (rustafits `diag/one-yardstick` 3aaab3a; the controller named it, 2026-12-12, SPEC r4.2, §12.2; a1833ad, ledger 1732, was the
 last head the ledger named): the flags above plus V1c's `--cap-rule voters --s3-screen 1 --shape 1 --s6 1 --v1 1
---depth voters --screen-m 0.6` (controller, 2026-12-12, F3). This is the set V1c ran, checked against
-`detect-bench/v1c/tools/run_v1c.sh` with `run_both.sh`'s `--v1 1`: no measurement flag differs. Those runs also carry
+--depth voters --screen-m 0.6` (controller, 2026-12-12, F3) and `--v1-ext-vote 1`, which turns R6 off so that extended seeds vote as in the record (controller, 2026-12-12, R6-REVERT). This is the set V1c ran plus that one flag, checked against
+`detect-bench/v1c/tools/run_v1c.sh` with `run_both.sh`'s `--v1 1`: no other measurement flag differs. Those runs also carry
 `--no-prod`, which leaves out the production columns and changes no measurement, and the references of §8.1 add
 `--dump-exact 1` for the dumps.
 `--max-stars N` is the star limit, counted in voters (the references run N 1000, 9000 and 1 000 000, §8.1). Without
@@ -1619,7 +1733,7 @@ the candidate flag and full-precision f_maj, f_min, β and f_eff to `--dump-star
 
 The heads before 3aaab3a add the flags 3aaab3a carries (all of them are in the record at 3aaab3a, §12.2): d3cfc10 `--s6 1`, the voter
 figures, with `--s6-old 1` and `--haze T` for S6's comparisons (ledger 1778); 66fa35a and 3aaab3a `--v1 1`, the V1
-signals and judge (ledger 1925; R6 and the SNR family as ruled run under it, `task-V1b-report-r1.md`), and
+signals and judge (ledger 1925; R6 and the SNR family as ruled run under it, `task-V1b-report-r1.md`; R6 is off under `--v1-ext-vote 1`, (controller, 2026-12-12, R6-REVERT)), and
 `--judge`, which reads the own sky (ledger 1911).
 
 Parameters added after the E phase (named constants in the port, not options):
@@ -1634,6 +1748,8 @@ Parameters added after the E phase (named constants in the port, not options):
 - the hosts' default limits, Settings values and not library constants: Analysis 1000, stacking 9000 (§6).
 
 `OyParams` defaults the record does not override: ν₀ 20, min_vote 10, max_iter 40, max_iter_warm 40, half_cap 64,
-tol 1e-6, clip_t 3.5, k_cap 9, gain fallbacks 16 000 (calibrated) / 1.0 (raw), max_stars 9000 (seeds under `first`,
+clip_t 3.5, k_cap 9, gain fallbacks 16 000 (calibrated) / 1.0 (raw), max_stars 9000 (seeds under `first`,
 voters under `--cap-rule voters`), grow 3.0, sky_len 0, sky_scat 1.3, fit_bound 0.5, win_cap 0, grow_snr1 0,
 grow_faint 0, faint_snr 0; β_lo 1.5 (`e8b` default).
+`tol` (1e-6) is not in this list and is not a const of the port: the record's path never reads it (the probe reads `tol` only in its
+Oy0 convergence rule), so the port keeps `MAX_ITER` alone (controller, 2026-12-13, Task 5 review finding 4).

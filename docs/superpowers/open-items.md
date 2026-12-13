@@ -490,6 +490,12 @@ Phase 3 (2026-11-23): starloom is its own repository, `github.com/eg013ra1n/star
 - **The collab gate reads `snr_weight`, not `median_snr`** (owner, 2026-12-12; starloom #4/#5, the one-yardstick port): follow-up
   outside the port, because the gate metric has three registry copies (hub, portal, app) that change together; median
   star SNR is shown as information only. Spec `docs/superpowers/specs/2026-12-10-one-yardstick-port-design.md` §12.1.
+- **The detection's field width is wrong on soft or contaminated frames** (controller, 2026-12-12, R6-REVERT; starloom #4/#5, the
+  one-yardstick port; not measured in production): the mode of the half-maximum reads lands on single-pixel contaminants at about 2 px, a
+  3.0 px fallback applies when no read is readable, and the envelope spread is zero on T3 wide, so the knot test flags bright, isolated true
+  stars as extended. It feeds `ext_share` and the Structure test behind `stars_detected`, and it is why R6 (extended seeds do not vote) was
+  reverted. Not in this port; production probably meets it too. Spec `docs/superpowers/specs/2026-12-10-one-yardstick-port-design.md` §10 (E);
+  evidence `task-0f-report-r2.md` (option E).
 
 ## Starloom: left after phase 2 (2026-11-25)
 

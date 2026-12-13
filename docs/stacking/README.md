@@ -4851,6 +4851,17 @@ Spec `docs/superpowers/specs/2026-10-07-one-star-measurement-path-design.md`; pl
   - R-PC-3 (amends PC-4's detection source): a mosaic's seeds come from the matched filter on the sum of its TWO GREEN sites (G1 + G2), not
     R + G + G + B; offset 0.5 and the ×2 map stay; the SNR cost (6-22 %) sits at the faint end the 500-star budget never reaches. Evidence:
     `task-C3-review-r1.md` Q3.
+    **Changed by the one-yardstick port, Task 3** (rustafits `feat/one-yardstick` 27b110b; spec §4.2 O, §4.7; `task-3-report-r1.md`,
+    `task-3-review-r1.md`; controller, 2026-12-13, SPEC7): a mosaic's seeds now come from the matched filter on the SUPER-PIXEL SUM of all four
+    sites of each 2 × 2 cell (R + G1 + G2 + B, "plane 2" of the record), with the NATIVE event mask: the event mask is made
+    on the mosaic's own 5 × 5 neighbourhoods per colour (cell 256, stride 8, each colour over its own sky and noise), the events are
+    in-painted from same-colour neighbours, and the in-painting is patched into the sum (`seeds/osc_plane.rs`: `super_sum`, `native_events`,
+    `patch_super_sum`, `detect_osc`, `to_native`). R-PC-3's two-green sum and `green::native_seed` (G1 + G2, peak / 2) are gone. Three
+    consequences for a reader of this section: (1) a mosaic seed's peak is a quarter of the four-site sum (about 0.56 of the brightest green
+    site's value, was about 0.8) and its flux the all-site sum, so a peak-over-sigma floor on a mosaic seed reads another scale (the zero
+    point's neighbour rule, `detected_neighbour_min_peak_sigma`, plan Task 19); (2) on an OSC frame the extended flag (R-PC-8's knot test) now
+    starts at 1.5 F, where a 1.3 F star was seeded and unflagged on the two-green plane (Task 3 review finding 2: no identity measures it); (3)
+    the seed lists equal the record's `cfa-green` dumps byte for byte on 47 frames (t3o, t3, t5, corpus, lab; 330 514 seed rows, 0 differ).
   - R-PC-4: `RawPlanes::Cfa`'s pattern carries the file's XBAYROFF / YBAYROFF folded in (mod 2). Evidence: `task-C3-review-r1.md` (I3); the
     reader's own fold since rustafits #7 (47c33f73: the FITS fold lives in `processing::cfa`, `analysis/input.rs` folded XISF only). Phase 4 (R-OSP-19): the XISF fold is the rustafits XISF reader's, `star_measure::raw` folds nothing.
   - R-PC-5 / R-PC-8: `stars_detected` = the matched filter's point-like seeds (not flagged `extended`), one rule for every layout (3-9× the
@@ -4901,7 +4912,7 @@ Spec `docs/superpowers/specs/2026-10-07-one-star-measurement-path-design.md`; pl
   | stacking Measure, every detected plane (`seeds::detect` via `detect_on`) | the matched filter's own half-sample mode | one per plane | `channel.fieldWidthAtFloor` |
   | Analysis mono plane (`measure_plane`, `SeedSpec::MatchedFilter`, White) | the same detection path | one per plane | none read |
   | Analysis debayered G plane (Mixed noise) | the same path, no median (silent limit 1, PC-5) | only when the pool itself lands under the floor | none read |
-  | Analysis CFA path (rustafits' `star_measure::green`, `analysis/cfa.rs` until port phase 4; `seeds::detect` on the G1 + G2 sum) | the detection, in SUPER-PIXEL units | yes, in super-pixel units | no: the native fit is handed `2 × fwhm_px`, which cannot read under 1.607, so the handed width carries no flag (C3-review Q2 / M1; mapping the floor to native units would shrink the fit box, a flag field would move the stored `PlanePrep` bytes) |
+  | Analysis CFA path (rustafits' `star_measure::green`, `analysis/cfa.rs` until port phase 4; `seeds::detect_osc` on the four-site super-pixel sum with the native event mask since one-yardstick Task 3, was `seeds::detect` on the G1 + G2 sum) | the detection, in SUPER-PIXEL units | yes, in super-pixel units | no: the native fit is handed `2 × fwhm_px`, which cannot read under 1.607, so the handed width carries no flag (C3-review Q2 / M1; mapping the floor to native units would shrink the fit box, a flag field would move the stored `PlanePrep` bytes) |
   | given seeds without a width (`measure_plane` `SeedSpec::Given` / `None` through `seeds::field_width_of`; LN refits via `fit_stars_at`; Peak / Structure seeds) | `field_width_of`, the same rule on the given seeds | no (the warn lives only in the detection path) | carried by a caller that reads it, without a warn |
 
   *C3-review notes (`task-C3-review-r1.md`), all recorded, none a code change.* **M2** the ×2 width of the CFA path reads wide because of the
