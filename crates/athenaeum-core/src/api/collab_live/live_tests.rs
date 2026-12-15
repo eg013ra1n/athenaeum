@@ -701,16 +701,30 @@ async fn a_reconnect_beats_at_once_while_the_feed_worker_is_stuck() {
 /// Sync now did it on the Windows runner (pipeline 520, 13 runs), so the
 /// counted window holds `RESET_ALL_TEST_SERIAL` like every other test that
 /// counts a back-off's attempts.
+///
+/// The 3 s window opens at the first run, not at the publish: on a loaded
+/// runner (20 tests at once on the Linux runner, 2026-12-15) B's first run
+/// started more than 3 s after A's publish, and a window counted from the
+/// publish read 0.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_run_that_keeps_panicking_backs_its_fetches_off() {
+    use crate::api::collab_live::executor::test_hooks;
     let w = ts::two_instances().await;
     let serial = crate::collab::live::backoff::RESET_ALL_TEST_SERIAL
         .lock()
         .await;
-    crate::api::collab_live::executor::test_hooks::panic_every_run(&w.b.root);
+    test_hooks::panic_every_run(&w.b.root);
     let uuids = w.a_publishes(1).await;
+    let published = Instant::now();
+    while test_hooks::run_panics(&w.b.root) == 0 {
+        assert!(
+            published.elapsed() < Duration::from_secs(60),
+            "no run started within 60 s of the publish"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     tokio::time::sleep(Duration::from_secs(3)).await;
-    let panics = crate::api::collab_live::executor::test_hooks::stop_run_panics(&w.b.root);
+    let panics = test_hooks::stop_run_panics(&w.b.root);
     drop(serial);
     // full-jitter back-off from 1 s: a handful in 3 s, never a spin
     assert!((1..=12).contains(&panics), "{panics} runs panicked in 3 s");

@@ -1720,6 +1720,16 @@ pub(crate) mod test_hooks {
             .insert(root.to_path_buf(), 0);
     }
 
+    /// How many runs under `root` have panicked so far; the panics go on.
+    pub(crate) fn run_panics(root: &Path) -> usize {
+        PANIC_RUNS
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|m| m.get(root).copied())
+            .unwrap_or(0)
+    }
+
     /// Stop the run panics under `root`; how many runs panicked.
     pub(crate) fn stop_run_panics(root: &Path) -> usize {
         PANIC_RUNS
