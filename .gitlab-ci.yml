@@ -152,7 +152,9 @@ build:linux:
     - node scripts/release/build-mcp-bridge.mjs
     - npx tauri build --config crates/athenaeum-tauri/tauri.mcp-bridge.json
     # A .deb without the bridge fails the job here, not on a user's machine.
-    - 'for DEB in target/release/bundle/deb/*.deb; do dpkg-deb -c "$DEB" | grep -q "usr/bin/athenaeum-mcp$" || { echo "FATAL: $DEB has no usr/bin/athenaeum-mcp"; exit 1; }; done'
+    # grep reads the whole listing (no -q): with -q it exits at the match, dpkg-deb's tar dies of
+    # SIGPIPE and the runner's pipefail fails the job (every run on linrunner1, 2026-12-15).
+    - 'for DEB in target/release/bundle/deb/*.deb; do dpkg-deb -c "$DEB" | grep "usr/bin/athenaeum-mcp$" >/dev/null || { echo "FATAL: $DEB has no usr/bin/athenaeum-mcp"; exit 1; }; done'
   artifacts:
     name: "athenaeum-linux-${CI_COMMIT_SHORT_SHA}"
     paths:
