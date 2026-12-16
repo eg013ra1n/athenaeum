@@ -31,8 +31,8 @@ is this run's task limit; the default is 2, and "до конца" means no limit
    `review` and `waiting-owner`, each with its branch, and its base once taken. `--free` passes over a card that
    would build on another taken issue's unreviewed work: the card's branch, or the ref its new branch starts from,
    is that issue's branch or contains a commit of its Base..branch. It also passes over a card whose Branch line is
-   empty, not one branch, or a branch that does not exist yet. Its `passed over:` line names each with the reason;
-   tell the owner once per run.
+   empty, not one plain branch name, or a branch that does not exist yet, and every card while a taken issue's
+   Branch line is not a plain name. Its `passed over:` line names each with the reason; tell the owner once per run.
 2. Choose, in this order:
    - At the run's start, an issue in `doing` or `review`: ask the owner whether it is left over from a stopped run
      (continue it) or another session is working on it (stop the run). Later in the run, such an issue that this run

@@ -167,10 +167,15 @@ def branch_base(desc):
 NEW_BRANCH_RE = re.compile(r"^a branch from (\S+)$")
 
 
-def named_branch(branch):
-    """The one branch of this repo an issue names, by its short name, or None: empty, a phrase, or a name starting
-    with `refs/` (`refs/heads/x` and a branch literally named so would read alike)."""
-    return branch if branch and not re.search(r"\s", branch) and not branch.startswith("refs/") else None
+PLAIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
+
+
+def plain(name):
+    """Whether a branch or ref is written the one way this script reads it: a short name of letters, digits and
+    . _ / -, not HEAD and not under refs/, that git accepts as a branch name. Anything else is not read as a branch:
+    `refs/heads/x`, a branch literally named so, HEAD and a phrase all mean something else somewhere."""
+    return bool(name and PLAIN_RE.match(name) and name != "HEAD" and not name.startswith("refs/")
+                and git_test("check-ref-format", "--branch", name, no=(1, 128)))
 
 
 def set_state(desc, text):
@@ -266,18 +271,14 @@ def card_line(iid, title, labels, milestone, desc, note=""):
 
 
 def branch_holders():
-    """The open issues taken (a Base recorded), as (iid, full ref of their branch, base): Base..branch is their
-    unreviewed work, and the branch may also carry their uncommitted edits. `take` writes a short name; a Branch
-    written by hand as refs/heads/x is read as that ref, and one that is no ref at all gives None."""
+    """The open issues taken (a Base recorded), as (iid, refs/heads/<branch> or None, base): Base..branch is their
+    unreviewed work, and the branch may also carry their uncommitted edits. `take` records only plain names; a
+    Branch that is not plain (edited by hand, or recorded before this rule) gives None, which holds every card."""
     holders = []
     for i in all_pages("/issues", {"state": "opened", "order_by": "created_at", "sort": "asc"}):
         branch, base = branch_base(description(i))
-        if not base:
-            continue
-        ref = None
-        if branch and not re.search(r"\s", branch):
-            ref = branch if branch.startswith("refs/") else f"refs/heads/{branch}"
-        holders.append((int(i["iid"]), ref, base))
+        if base:
+            holders.append((int(i["iid"]), f"refs/heads/{branch}" if plain(branch) else None, base))
     return holders
 
 
@@ -286,7 +287,7 @@ def takes_over(start, start_ref, ref, base):
     issue taken on `ref` at `base` has not had reviewed: the same branch, or any commit of base..ref among start's
     ancestors. Asked by content, so no alias (refs/heads/x, HEAD, a commit id) gets round it. An issue whose branch
     cannot be read holds everything."""
-    if ref is None or start_ref == ref:
+    if ref is None or start_ref == ref:  # card_blocker reports an unreadable holder before asking
         return True
     tip = ref
     if not git_test("show-ref", "--verify", "--quiet", tip):
@@ -308,19 +309,21 @@ def card_blocker(card, holders):
     new = NEW_BRANCH_RE.match(branch)
     if new:
         start = new.group(1)
-        if start.startswith("-") or not git_test("rev-parse", "--verify", "--quiet", f"{start}^{{commit}}"):
-            return f"starts from {start}, which this repo does not know"
+        if not plain(start) or not git_test("rev-parse", "--verify", "--quiet", f"{start}^{{commit}}"):
+            return f"starts from {start}, not a branch or commit of this repo"
     else:
-        name = named_branch(branch)
-        if not name or name.startswith("-") or not git_test("check-ref-format", "--branch", name, no=(1, 128)):
-            return "not one branch"
-        start = f"refs/heads/{name}"
+        if not plain(branch):
+            return "not one plain branch name"
+        start = f"refs/heads/{branch}"
         if not git_test("show-ref", "--verify", "--quiet", start):
-            return f"no branch {name} here yet: write \"a branch from <ref>\""
+            return f"no branch {branch} here yet: write \"a branch from <ref>\""
+    others = [(iid, ref, base) for iid, ref, base in holders if iid != int(card["iid"])]
+    unreadable = [f"#{iid}" for iid, ref, _ in others if ref is None]
+    if unreadable:
+        return f"{', '.join(unreadable)} taken on a Branch line that is not one plain branch name: fix it first"
     start_ref = git("rev-parse", "--symbolic-full-name", start)
-    held = sorted(iid for iid, ref, base in holders
-                  if iid != int(card["iid"]) and takes_over(start, start_ref, ref, base))
-    return "would build on the unreviewed work of " + ", ".join(f"#{n}" for n in held) if held else ""
+    held = [f"#{iid}" for iid, ref, base in others if takes_over(start, start_ref, ref, base)]
+    return "would build on the unreviewed work of " + ", ".join(held) if held else ""
 
 
 def all_pages(path, params):
@@ -419,10 +422,15 @@ def cmd_take(a):
         if r.returncode != 0:
             die("no branch to record: this checkout's HEAD is detached; check out the task's branch or give --branch")
         branch = r.stdout.strip()
-    if not named_branch(branch):
-        die(f"cannot record the branch {branch!r}: give a branch by its short name, not a phrase or a refs/ path")
-    if named_branch(named) and branch != named and not a.force:
-        die(f"#{a.n} names the branch {named}, not {branch}: take it from that branch's checkout, or --force")
+    if not plain(branch):
+        die(f"cannot record the branch {branch!r}: a short name of letters, digits and . _ / -, not HEAD or refs/...")
+    new = NEW_BRANCH_RE.match(named)
+    if new:
+        taken = {ref for iid, ref, _ in branch_holders() if iid != a.n}
+        if branch == new.group(1) or f"refs/heads/{branch}" in taken:
+            die(f"#{a.n} asks for {named}: record a new branch of its own, not {branch}")
+    elif named and branch != named and not a.force:
+        die(f"#{a.n} names the branch {named!r}, not {branch}: take it from that branch's checkout, or --force")
     base = git("rev-parse", "--short", a.base or "HEAD")
     line = f"- Branch: `{branch}` · Base: `{base}`"
     desc = description(issue)
