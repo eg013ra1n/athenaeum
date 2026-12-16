@@ -2,12 +2,15 @@
 """Read and write Athenaeum's task issues on the home GitLab (docs/process.md).
 
   issue.py list [--label L] [--milestone M] [--closed]
-  issue.py next [--count K] [--skip N]...        the board's Open list in its own order (top K, default 1),
-                                                 then the issues in doing, review and waiting-owner; with branches
+  issue.py next [--count K] [--skip N]... [--free]   the board's Open list in its own order (top K, default 1),
+                                                 then the issues in doing, review and waiting-owner, with branches;
+                                                 --free: only cards naming one branch no other taken issue holds,
+                                                 or "a branch from <ref>"
   issue.py show N [--comments K]                 description and the last K comments (default 3)
   issue.py new TITLE [--milestone M] [--label L]... [--body-file F|-]   body defaults to the Task template
   issue.py take N [--branch B] [--base REF] [--force]   fill Branch and Base (default: this checkout's HEAD),
-                                                 status doing; refuses an issue whose Base is set, unless --force
+                                                 status doing; refuses, unless --force, an issue whose Base is set
+                                                 or that names another branch than the one being recorded
   issue.py comment N [--body-file F|-]           default: stdin
   issue.py state N TEXT                          replace the description's "## State" section
   issue.py status N queue|doing|review|waiting-owner|done
@@ -150,6 +153,14 @@ def branch_base(desc):
     return (m.group(1).strip(), m.group(2).strip()) if m else ("", "")
 
 
+NEW_BRANCH_RE = re.compile(r"^a branch from \S+$")
+
+
+def named_branch(branch):
+    """The one branch of this repo an issue names, or None: empty, or a phrase."""
+    return branch if branch and not re.search(r"\s", branch) else None
+
+
 def set_state(desc, text):
     text = text.strip() + "\n"
     if STATE_RE.search(desc):
@@ -234,12 +245,37 @@ def open_list_ids():
     return boards[0]["id"], lists[0]
 
 
-def card_line(iid, title, labels, milestone, desc):
+def card_line(iid, title, labels, milestone, desc, note=""):
     labels = f" [{', '.join(labels)}]" if labels else ""
     ms = f" ({milestone})" if milestone else ""
     branch, base = branch_base((desc or "").replace("\r\n", "\n"))
-    where = f" · branch {branch or 'not named'}" + (f", base {base}" if base else "")
+    where = f" · branch {branch or 'not named'}" + (f", base {base}" if base else "") + (f", {note}" if note else "")
     return f"#{iid}{labels} {title}{ms}{where}"
+
+
+def branch_holders():
+    """Branch -> the open issues taken on it (a Base recorded): their unreviewed work may sit on that branch."""
+    holders = {}
+    for i in all_pages("/issues", {"state": "opened", "order_by": "created_at", "sort": "asc"}):
+        branch, base = branch_base(description(i))
+        if base and named_branch(branch):
+            holders.setdefault(branch, set()).add(int(i["iid"]))
+    return holders
+
+
+def card_blocker(card, holders):
+    """Why the queue may not dispatch the card, or "" when it may. Only one named branch that no other taken issue
+    holds, or exactly "a branch from <ref>" (a new branch), is safe: for an empty Branch `take` would record whatever
+    the checkout is on, and a phrase may name a held branch."""
+    branch, _ = branch_base(description(card))
+    if not branch:
+        return "no branch to work on"
+    if NEW_BRANCH_RE.match(branch):
+        return ""
+    if not named_branch(branch):
+        return "not one branch"
+    held = holders.get(branch, set()) - {int(card["iid"])}
+    return "held by " + ", ".join(f"#{n}" for n in sorted(held)) if held else ""
 
 
 def all_pages(path, params):
@@ -256,23 +292,36 @@ def cmd_next(a):
     if a.count < 1:
         die("--count must be 1 or more")
     board, open_list = open_list_ids()
-    skip, cards, after = set(a.skip or ()), [], None
+    holders = branch_holders()
+    skip, cards, after, passed = set(a.skip or ()), [], None, 0
     while len(cards) < a.count:
         data = graphql(OPEN_LIST_Q, {"p": PROJECT_PATH, "b": board, "l": open_list, "after": after})
         try:
             page = data["project"]["board"]["lists"]["nodes"][0]["issues"]
         except (KeyError, IndexError, TypeError):
             die("GitLab did not return the board's Open list")
-        cards += [i for i in page["nodes"] if int(i["iid"]) not in skip]
+        for i in page["nodes"]:
+            if len(cards) >= a.count:
+                break
+            if int(i["iid"]) in skip:
+                continue
+            blocker = card_blocker(i, holders)
+            if a.free and blocker:
+                passed += 1
+                continue
+            cards.append((i, blocker))
         if not page["pageInfo"]["hasNextPage"]:
             break
         after = page["pageInfo"]["endCursor"]
-    for i in cards[: a.count]:
+    for i, blocker in cards[: a.count]:
         labels = [l["title"] for l in i["labels"]["nodes"]]
         print("next: " + card_line(i["iid"], i["title"], labels, (i.get("milestone") or {}).get("title"),
-                                   i.get("description")))
+                                   i.get("description"), blocker))
     if not cards:
-        print("next: none (the Open list is empty" + (", or every card is skipped)" if skip else ")"))
+        why = ", or every card is skipped or passed over)" if skip or passed else ")"
+        print("next: none (the Open list is empty" + why)
+    if passed:
+        print(f"passed over: {passed} card(s) whose branch is held or unclear; `next --count 50` lists them")
     for status in STATUS_LABELS:
         for i in all_pages("/issues", {"state": "opened", "labels": status, "order_by": "created_at", "sort": "asc"}):
             ms = i["milestone"]["title"] if i.get("milestone") else None
@@ -314,11 +363,13 @@ def cmd_new(a):
 
 def cmd_take(a):
     issue = api("GET", f"/issues/{a.n}")
-    _, recorded = branch_base(description(issue))
+    named, recorded = branch_base(description(issue))
     if recorded and not a.force:
         die(f"#{a.n} was taken already at Base `{recorded}`: a continuing session keeps Branch and Base "
             "(issue.py status N doing); --force moves them")
     branch = a.branch or git("rev-parse", "--abbrev-ref", "HEAD")
+    if named_branch(named) and branch != named and not a.force:
+        die(f"#{a.n} names the branch {named}, not {branch}: take it from that branch's checkout, or --force")
     base = git("rev-parse", "--short", a.base or "HEAD")
     line = f"- Branch: `{branch}` · Base: `{base}`"
     desc = description(issue)
@@ -436,6 +487,7 @@ def main():
     s = sub.add_parser("next")
     s.add_argument("--count", type=int, default=1)
     s.add_argument("--skip", type=int, action="append")
+    s.add_argument("--free", action="store_true")
     s.set_defaults(func=cmd_next)
 
     s = sub.add_parser("show")

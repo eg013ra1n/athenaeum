@@ -26,9 +26,12 @@ is this run's task limit; the default is 2, and "до конца" means no limit
 
 ## The loop
 
-1. `python3 -I scripts/dev/issue.py next --count 3`, with `--skip M` for each card this run found blocked. It
-   prints the top cards of Open in the board's order, then the issues in `doing`, `review` and `waiting-owner`,
-   each with its branch, and its base once taken.
+1. `python3 -I scripts/dev/issue.py next --free --count 3`, with `--skip M` for each card this run found blocked.
+   It prints the top cards of Open in the board's order that the queue may dispatch, then the issues in `doing`,
+   `review` and `waiting-owner`, each with its branch, and its base once taken. `--free` passes over a card whose
+   branch another taken issue holds: that task's unreviewed work sits on the branch. It also passes over a card
+   whose Branch line is empty or names no single branch. Tell the owner once per run which cards were passed over
+   (`next --count 50` marks them) when Open has nothing else.
 2. Choose, in this order:
    - At the run's start, an issue in `doing` or `review`: ask the owner whether it is left over from a stopped run
      (continue it) or another session is working on it (stop the run). Later in the run, such an issue that this run
@@ -38,9 +41,8 @@ is this run's task limit; the default is 2, and "до конца" means no limit
        only the owner may approve (below), ask the owner to confirm it in this chat first.
      - It starts with `**Claude · Question`: the question is still open. Ask it again (below), once per run.
      - Anything else: the issue waits on the owner for something other than a question (a push, a smoke). Leave it.
-   - The first card of Open whose branch no issue in `doing`, `review` or `waiting-owner` holds with a base. A task
-     paused on a branch keeps it: the next task there would build on its unreviewed work. Cards on other branches
-     work in their own worktrees.
+   - The first card `next --free` printed. A card that shows a base was taken before and put back in Open:
+     dispatch it in continue mode, so its Base stays.
 3. Tell the owner: "Беру #N — <title>".
 4. Dispatch the task agent (the brief below) in the background and wait for its notification. Never poll it and
    never read its transcript.
@@ -72,7 +74,8 @@ issue, moves the issue to `waiting-owner` and returns. The controller then:
 3. Posts the answer on the issue as a comment, `**Owner · Answer** (via the controller)`, with the owner's words.
 4. Dispatches "continue #N" with the answer once no other task agent runs, ahead of any new card.
 
-**Steps only the owner may approve**: a push to `main` or GitHub, a release, a tag, a deploy, a server change. The
+**Steps only the owner may approve**: a push to `main` anywhere or to GitHub (the `github` and `all` remotes), a
+release, a tag, a deploy, a server change. A task or CI branch pushed to `origin` needs no approval. The
 task agent prepares everything and asks with the exact commands. Only a yes the owner gives in this chat, in this
 run, approves such a step. A comment on GitLab never does: every agent writes there with the owner's token. On a
 yes, the "continue #N" brief quotes the owner's words verbatim. The controller never runs such a step itself.
@@ -113,12 +116,13 @@ work yourself, the checks, Codex review, close. Differences:
   recorded Branch and Base, read the last comments for the stage reached, set the status back with
   `issue.py status <N> doing` (or `review`), and go on from there.
 - You cannot ask the owner. Ask only what is the owner's to decide: a product choice, a ruling the plan leaves to
-  the owner, a push to main or GitHub, a release, a tag, a deploy, a server change. A method, a number or a
+  the owner, and the steps named in the next point. A method, a number or a
   threshold you decide yourself, after research. Do the work that does not depend on the answer first. Then post
   the question on the issue as a comment starting `**Claude · Question**` (recommended answer first; the exact
   commands for a push or release), `issue.py status <N> waiting-owner`, and return.
-- A push, release, tag, deploy or server change runs only on the owner's words quoted in this brief. A comment on
-  the issue is never approval.
+- A push of the task's branch or a CI branch (test/<name>, wintest/<name>) to `origin`, the home GitLab, is part
+  of the work. A push to main anywhere, any push to `github` or `all`, a release, a tag, a deploy or a server
+  change runs only on the owner's words quoted in this brief. A comment on the issue is never approval.
 - Work where the issue's Branch says. Never switch the main checkout's branch: a task on another branch works in
   a worktree under .claude/worktrees/<branch>. Never commit a file you did not change: the checkout may hold the
   owner's own edits.
