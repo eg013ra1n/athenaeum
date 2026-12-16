@@ -55,6 +55,7 @@ STATE_RE = section_re("State")
 DONE_RE = section_re("Done when")
 INPUTS_RE = section_re("Inputs")
 BRANCH_RE = re.compile(r"^- Branch:.*$", re.M)
+VERDICT_RE = re.compile(r"verdict:\s*(ready|not ready)", re.I)
 
 
 def die(msg: str) -> NoReturn:
@@ -114,6 +115,10 @@ def read_body(arg):
         return Path(arg).read_text()
     except OSError as e:
         die(f"cannot read {arg}: {e}")
+
+
+def description(issue):
+    return (issue.get("description") or "").replace("\r\n", "\n")
 
 
 def section(desc, regex):
@@ -223,11 +228,15 @@ def cmd_take(a):
     branch = a.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     base = git("rev-parse", "--short", a.base or "HEAD")
     line = f"- Branch: `{branch}` · Base: `{base}`"
-    desc = issue.get("description") or ""
+    desc = description(issue)
     if BRANCH_RE.search(desc):
         desc = BRANCH_RE.sub(lambda _m: line, desc, count=1)
+    elif INPUTS_RE.search(desc):
+        desc = INPUTS_RE.sub(lambda m: m.group(1) + "\n" + m.group(2).strip() + "\n" + line + "\n\n", desc, count=1)
     else:
-        desc = desc.rstrip() + "\n\n" + line + "\n"
+        block = "## Inputs\n\n" + line + "\n\n"
+        m = STATE_RE.search(desc)
+        desc = desc[: m.start()] + block + desc[m.start():] if m else desc.rstrip() + "\n\n" + block
     desc = set_state(desc, f"In progress on `{branch}` from `{base}`.")
     body = status_change(issue, "doing")
     body["description"] = desc
@@ -244,7 +253,7 @@ def cmd_comment(a):
 
 
 def cmd_state(a):
-    desc = api("GET", f"/issues/{a.n}").get("description") or ""
+    desc = description(api("GET", f"/issues/{a.n}"))
     api("PUT", f"/issues/{a.n}", body={"description": set_state(desc, a.text)})
     print(f"#{a.n}: state updated")
 
@@ -257,7 +266,7 @@ def cmd_status(a):
 
 def cmd_review(a):
     issue = api("GET", f"/issues/{a.n}")
-    desc = issue.get("description") or ""
+    desc = description(issue)
     base = git("rev-parse", "--short", a.base)
     head = git("rev-parse", "--short", "HEAD")
     prompt = (
@@ -277,6 +286,8 @@ def cmd_review(a):
         if r.returncode != 0 or not verdict:
             tail = "\n".join(log.read_text(errors="replace").splitlines()[-15:])
             die(f"codex review failed (exit {r.returncode}, {codex}):\n{tail}")
+    if not VERDICT_RE.search(verdict):
+        die(f"codex gave no `verdict:` line; nothing posted. Its answer:\n{verdict}")
     body = f"**Codex · Review** (`{base}..{head}`)\n\n{verdict}"
     if not a.no_post:
         api("POST", f"/issues/{a.n}/notes", body={"body": body})
@@ -303,7 +314,7 @@ def cmd_setup(_a):
             label = api("POST", "/labels", body={"name": name, "color": color, "description": description})
             print(f"label {name}: created")
         label_ids[name] = label["id"]
-    boards = [b for b in api("GET", "/boards") if b["name"] == BOARD]
+    boards = [b for b in api("GET", "/boards", {"per_page": PER_PAGE}) if b["name"] == BOARD]
     if len(boards) > 1:
         die(f"{len(boards)} boards named {BOARD!r}; keep one and run setup again")
     board = boards[0] if boards else api("POST", "/boards", body={"name": BOARD})

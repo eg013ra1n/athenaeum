@@ -57,7 +57,7 @@ GitLab issues of `root/athenaeum` on the home GitLab (`http://192.168.31.208:908
 
 - The **State** section of the description is one or two lines, replaced in place (`issue.py state N "…"`): what is
   happening now and the next step.
-- **One comment per stage**, 15 lines at most. It starts with who wrote it and the result:
+- **One comment per stage**, 15 lines at most (a review verdict, 30). It starts with who wrote it and the result:
 
   ```text
   **Claude · Work: Analysis writes NULL for "no stars"** (`33a164ff..1a2b3c4`)
@@ -98,7 +98,7 @@ Outside code is read first and only then pushed as `test/pr-<number>`; unread co
 | Layer | Holds | Rule |
 | ---- | ---- | ---- |
 | The issue | The live state of one task | Description edited in place; one short comment per stage |
-| `docs/<subsystem>/README.md` | How the part works now, and its rules | At most about 40 KB; updated when a task closes; no dated story |
+| `docs/<subsystem>/README.md` | How the part works now, and its rules | At most about 40 KB; updated in the task's own commits, before review; no dated story |
 | `docs/<subsystem>/history.md` | Rulings and acceptance runs, by date | One entry per decision: date, decision, why, evidence path; opened only through a link |
 | `docs/design/YYYY-MM-DD-<topic>.md` | A design a task needs before code | Two or three pages; named in the issue's Inputs; frozen once built |
 | `docs/superpowers/` | Specs, plans, research and open items written until 2026-12 | A frozen archive: open a file only when a link points to it |
