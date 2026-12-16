@@ -4,14 +4,17 @@
   issue.py list [--label L] [--milestone M] [--closed]
   issue.py show N [--comments K]                 description and the last K comments (default 3)
   issue.py new TITLE [--milestone M] [--label L]... [--body-file F|-]   body defaults to the Task template
+  issue.py take N [--branch B] [--base REF]      fill Branch and Base (default: this checkout's HEAD), status doing
   issue.py comment N [--body-file F|-]           default: stdin
   issue.py state N TEXT                          replace the description's "## State" section
   issue.py status N queue|doing|review|waiting-owner|done
+  issue.py review N --base REF [--no-post]       Codex reviews REF..HEAD against the issue; the verdict is posted
   issue.py milestone TITLE [--description D]     create it if missing
-  issue.py setup                                 labels and board lists (idempotent)
+  issue.py setup                                 labels, the Tasks board and its lists (idempotent)
 
 Token: $GITLAB_TOKEN or ~/.config/athenaeum-ci/gitlab-pat. Host: $ATHENAEUM_GITLAB
-(default http://192.168.31.208:9080). Run with `python3 -I`; standard library only.
+(default http://192.168.31.208:9080). Codex: $CODEX, else the ChatGPT app's bundled CLI, else `codex` on PATH.
+Run with `python3 -I`; standard library only.
 """
 
 import argparse
@@ -19,7 +22,10 @@ import functools
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -35,9 +41,20 @@ LABELS = {
     "waiting-owner": ("#dc143c", "Status: needs the owner (a decision, a push, a smoke)"),
     "owed": ("#808080", "A check owed after a merge; open until it passes"),
 }
+BOARD = "Tasks"
 TEMPLATE = Path(__file__).resolve().parents[2] / ".gitlab" / "issue_templates" / "Task.md"
-STATE_RE = re.compile(r"(^## State[ \t]*\n)(.*?)(?=^## |\Z)", re.M | re.S)
+APP_CODEX = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"
 PER_PAGE = 100
+
+
+def section_re(title):
+    return re.compile(rf"(^## {title}[ \t]*\n)(.*?)(?=^## |\Z)", re.M | re.S)
+
+
+STATE_RE = section_re("State")
+DONE_RE = section_re("Done when")
+INPUTS_RE = section_re("Inputs")
+BRANCH_RE = re.compile(r"^- Branch:.*$", re.M)
 
 
 def die(msg: str) -> NoReturn:
@@ -57,7 +74,7 @@ def token() -> str:
         die(f"no token: set GITLAB_TOKEN or create {path} ({e})")
 
 
-def api(method, path, params=None, body=None) -> Any:
+def api(method, path, params=None, body=None, ok404=False) -> Any:
     url = f"{HOST}/api/v4/projects/{PROJECT}{path}"
     if params:
         url += "?" + urllib.parse.urlencode(params, doseq=True)
@@ -70,6 +87,8 @@ def api(method, path, params=None, body=None) -> Any:
         with urllib.request.urlopen(req, timeout=20) as resp:
             raw = resp.read()
     except urllib.error.HTTPError as e:
+        if e.code == 404 and ok404:
+            return None
         die(f"{method} {path} -> HTTP {e.code}: {e.read()[:300].decode(errors='replace')}")
     except urllib.error.URLError as e:
         die(f"{method} {path} -> {e.reason} (is the home GitLab reachable?)")
@@ -77,6 +96,13 @@ def api(method, path, params=None, body=None) -> Any:
         return json.loads(raw) if raw else None
     except json.JSONDecodeError:
         die(f"{method} {path} -> not JSON: {raw[:200]!r}")
+
+
+def git(*args) -> str:
+    r = subprocess.run(["git", *args], capture_output=True, text=True)
+    if r.returncode != 0:
+        die(f"git {' '.join(args)}: {r.stderr.strip()}")
+    return r.stdout.strip()
 
 
 def read_body(arg):
@@ -90,11 +116,57 @@ def read_body(arg):
         die(f"cannot read {arg}: {e}")
 
 
+def section(desc, regex):
+    m = regex.search(desc)
+    return m.group(2).strip() if m else ""
+
+
+def set_state(desc, text):
+    text = text.strip() + "\n"
+    if STATE_RE.search(desc):
+        desc = STATE_RE.sub(lambda m: m.group(1) + "\n" + text + "\n", desc, count=1)
+    else:
+        desc = desc.rstrip() + "\n\n## State\n\n" + text
+    return desc.rstrip() + "\n"
+
+
+def status_change(issue, status):
+    body = {"remove_labels": ",".join(l for l in STATUS_LABELS if l != status)}
+    if status in STATUS_LABELS:
+        body["add_labels"] = status
+    if status == "done":
+        if issue["state"] != "closed":
+            body["state_event"] = "close"
+    elif issue["state"] == "closed":
+        body["state_event"] = "reopen"
+    return body
+
+
+def check_status(issue, status):
+    got = set(issue["labels"]) & set(STATUS_LABELS)
+    want = {status} if status in STATUS_LABELS else set()
+    want_state = "closed" if status == "done" else "opened"
+    if got != want or issue["state"] != want_state:
+        die(f"#{issue['iid']}: GitLab shows {issue['state']} with {sorted(got) or 'no status label'}; "
+            f"wanted {status}")
+
+
 def milestone_id(title):
     found = [m for m in api("GET", "/milestones", {"title": title}) if m["title"] == title]
     if not found:
         die(f"no milestone titled {title!r}; create it with: issue.py milestone {title!r}")
     return found[0]["id"]
+
+
+def find_codex():
+    if os.environ.get("CODEX"):
+        return os.environ["CODEX"]
+    if os.access(APP_CODEX, os.X_OK):
+        return APP_CODEX
+    found = shutil.which("codex")
+    if not found:
+        die("no codex CLI: set CODEX=/path/to/codex")
+    return found
 
 
 def cmd_list(a):
@@ -123,8 +195,8 @@ def cmd_show(a):
     print((i.get("description") or "").strip())
     if a.comments <= 0:
         return
-    notes = api("GET", f"/issues/{a.n}/notes",
-                {"sort": "desc", "order_by": "created_at", "per_page": PER_PAGE})
+    notes = api("GET", f"/issues/{a.n}/notes", {"sort": "desc", "order_by": "created_at",
+                                                "activity_filter": "only_comments", "per_page": PER_PAGE})
     notes = [n for n in notes if not n.get("system")]
     for n in reversed(notes[: a.comments]):
         print(f"\n--- {n['created_at'][:16].replace('T', ' ')}")
@@ -146,6 +218,23 @@ def cmd_new(a):
     print(f"#{i['iid']} {i['web_url']}")
 
 
+def cmd_take(a):
+    issue = api("GET", f"/issues/{a.n}")
+    branch = a.branch or git("rev-parse", "--abbrev-ref", "HEAD")
+    base = git("rev-parse", "--short", a.base or "HEAD")
+    line = f"- Branch: `{branch}` · Base: `{base}`"
+    desc = issue.get("description") or ""
+    if BRANCH_RE.search(desc):
+        desc = BRANCH_RE.sub(lambda _m: line, desc, count=1)
+    else:
+        desc = desc.rstrip() + "\n\n" + line + "\n"
+    desc = set_state(desc, f"In progress on `{branch}` from `{base}`.")
+    body = status_change(issue, "doing")
+    body["description"] = desc
+    check_status(api("PUT", f"/issues/{a.n}", body=body), "doing")
+    print(f"#{a.n}: doing · {branch} from {base}")
+
+
 def cmd_comment(a):
     body = read_body(a.body_file or "-")
     if not body or not body.strip():
@@ -156,27 +245,42 @@ def cmd_comment(a):
 
 def cmd_state(a):
     desc = api("GET", f"/issues/{a.n}").get("description") or ""
-    text = a.text.strip() + "\n"
-    if STATE_RE.search(desc):
-        desc = STATE_RE.sub(lambda m: m.group(1) + "\n" + text + "\n", desc, count=1)
-    else:
-        desc = desc.rstrip() + "\n\n## State\n\n" + text
-    api("PUT", f"/issues/{a.n}", body={"description": desc.rstrip() + "\n"})
+    api("PUT", f"/issues/{a.n}", body={"description": set_state(desc, a.text)})
     print(f"#{a.n}: state updated")
 
 
 def cmd_status(a):
     issue = api("GET", f"/issues/{a.n}")
-    body = {"remove_labels": ",".join(l for l in STATUS_LABELS if l != a.status)}
-    if a.status in STATUS_LABELS:
-        body["add_labels"] = a.status
-    if a.status == "done":
-        if issue["state"] != "closed":
-            body["state_event"] = "close"
-    elif issue["state"] == "closed":
-        body["state_event"] = "reopen"
-    api("PUT", f"/issues/{a.n}", body=body)
+    check_status(api("PUT", f"/issues/{a.n}", body=status_change(issue, a.status)), a.status)
     print(f"#{a.n}: {a.status}")
+
+
+def cmd_review(a):
+    issue = api("GET", f"/issues/{a.n}")
+    desc = issue.get("description") or ""
+    base = git("rev-parse", "--short", a.base)
+    head = git("rev-parse", "--short", "HEAD")
+    prompt = (
+        f"Review the changes of {base}..{head} (`git diff {base}..{head}`) for issue #{a.n}: {issue['title']}.\n\n"
+        f"Done when:\n{section(desc, DONE_RE) or '(not stated)'}\n\n"
+        f"Inputs (read them only where the diff does not explain itself):\n{section(desc, INPUTS_RE) or '(none)'}\n\n"
+        "Change no file. Report blocking findings first, each with the place, a reproduction and the expected "
+        "behaviour; then minor ones. End with one line: `verdict: ready` or `verdict: not ready`. 30 lines at most."
+    )
+    codex = find_codex()
+    with tempfile.TemporaryDirectory() as tmp:
+        out, log = Path(tmp) / "verdict.md", Path(tmp) / "codex.log"
+        with open(log, "w") as lf:
+            r = subprocess.run([codex, "exec", "review", "-o", str(out), prompt],
+                               stdout=lf, stderr=subprocess.STDOUT)
+        verdict = out.read_text().strip() if out.exists() else ""
+        if r.returncode != 0 or not verdict:
+            tail = "\n".join(log.read_text(errors="replace").splitlines()[-15:])
+            die(f"codex review failed (exit {r.returncode}, {codex}):\n{tail}")
+    body = f"**Codex · Review** (`{base}..{head}`)\n\n{verdict}"
+    if not a.no_post:
+        api("POST", f"/issues/{a.n}/notes", body={"body": body})
+    print(body)
 
 
 def cmd_milestone(a):
@@ -190,27 +294,29 @@ def cmd_milestone(a):
 
 
 def cmd_setup(_a):
-    have = {l["name"]: l for l in api("GET", "/labels", {"per_page": PER_PAGE})}
+    label_ids = {}
     for name, (color, description) in LABELS.items():
-        if name in have:
+        label = api("GET", f"/labels/{urllib.parse.quote(name, safe='')}", ok404=True)
+        if label:
             print(f"label {name}: exists")
         else:
-            have[name] = api("POST", "/labels",
-                             body={"name": name, "color": color, "description": description})
+            label = api("POST", "/labels", body={"name": name, "color": color, "description": description})
             print(f"label {name}: created")
-    boards = api("GET", "/boards")
+        label_ids[name] = label["id"]
+    boards = [b for b in api("GET", "/boards") if b["name"] == BOARD]
+    if len(boards) > 1:
+        die(f"{len(boards)} boards named {BOARD!r}; keep one and run setup again")
+    board = boards[0] if boards else api("POST", "/boards", body={"name": BOARD})
     if not boards:
-        boards = [api("POST", "/boards", body={"name": "Tasks"})]
-        print("board Tasks: created")
-    board = boards[0]
-    listed = {l["label"]["name"] for l in board.get("lists", []) if l.get("label")}
+        print(f"board {BOARD}: created")
+    listed = {l["label"]["name"] for l in board.get("lists") or [] if l.get("label")}
     for name in STATUS_LABELS:
         if name in listed:
             print(f"board list {name}: exists")
         else:
-            api("POST", f"/boards/{board['id']}/lists", body={"label_id": have[name]["id"]})
+            api("POST", f"/boards/{board['id']}/lists", body={"label_id": label_ids[name]})
             print(f"board list {name}: created")
-    print(f"board: {HOST}/root/athenaeum/-/boards/{board['id']}")
+    print(f"board: {api('GET', '')['web_url']}/-/boards/{board['id']}")
 
 
 def main():
@@ -235,6 +341,12 @@ def main():
     s.add_argument("--body-file")
     s.set_defaults(func=cmd_new)
 
+    s = sub.add_parser("take")
+    s.add_argument("n", type=int)
+    s.add_argument("--branch")
+    s.add_argument("--base")
+    s.set_defaults(func=cmd_take)
+
     s = sub.add_parser("comment")
     s.add_argument("n", type=int)
     s.add_argument("--body-file")
@@ -249,6 +361,12 @@ def main():
     s.add_argument("n", type=int)
     s.add_argument("status", choices=("queue",) + STATUS_LABELS + ("done",))
     s.set_defaults(func=cmd_status)
+
+    s = sub.add_parser("review")
+    s.add_argument("n", type=int)
+    s.add_argument("--base", required=True)
+    s.add_argument("--no-post", action="store_true")
+    s.set_defaults(func=cmd_review)
 
     s = sub.add_parser("milestone")
     s.add_argument("title")

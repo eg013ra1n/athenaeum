@@ -27,29 +27,29 @@ GitLab issues of `root/athenaeum` on the home GitLab (`http://192.168.31.208:908
 - **`owed`** marks a check owed after a merge (a smoke on real data, a Windows run). The issue stays open until the
   check passes.
 - New issues use the template **Task** (`.gitlab/issue_templates/Task.md`).
-- `python3 -I scripts/dev/issue.py` reads and writes issues: `list`, `show N`, `new`, `comment N`, `state N`,
-  `status N`, `milestone`, `setup` (its header lists the arguments). Every agent uses it rather than the raw API: it
-  prints only what a task needs.
+- `python3 -I scripts/dev/issue.py` reads and writes issues: `list`, `show`, `new`, `take`, `comment`, `state`,
+  `status`, `review`, `milestone`, `setup` (its header lists the arguments). Every agent uses it rather than the raw
+  API: it prints only what a task needs, and a status change it cannot confirm is an error. Anything it does not
+  cover (a title, a milestone change) is edited in the GitLab page.
 
 ## A task, start to end
 
 1. **Open.** An issue from the template. Its first lines say in plain words what changes for the user; **Done when**
    lists checks anyone can observe; **Inputs** name the reference sections and the design or plan section to read.
-2. **Take.** A fresh session: "take #N". Read the issue (`issue.py show N --comments 3`) and what its Inputs name,
-   nothing older: no ledgers, no whole plans, no closed issues. `issue.py status N doing`; fill Branch and Base.
+2. **Take.** A fresh session: "take #N". Read the issue (`issue.py show N`) and what its Inputs name, nothing older:
+   no ledgers, no whole plans, no closed issues. From the task's checkout, `issue.py take N` records Branch and Base
+   (this HEAD) and moves the issue to `doing`.
 3. **Work.** One subagent per phase (`lean-execution`). Run narrow tests while working; the checks table below says
-   what runs before review.
-4. **Review.** Commit, `issue.py status N review`, then run the reviewer from the task's checkout:
-
-   ```sh
-   codex exec review --base <base-sha> "Issue #N: <its Done when>. Blocking findings first, each with the place, a reproduction and the expected behaviour; then minor ones; 30 lines at most."
-   ```
-
-   Post the verdict as a comment. A blocking finding gets a fix commit; the reviewer then checks the fix and what it
-   touches, not the whole task again. Review may run while the slow checks run.
-5. **Close.** Update the subsystem reference (current truth) and its history entry. Post the closing comment, then
-   `issue.py status N done`, or put `Closes #N` in the last commit. A push to `main` or GitHub waits for the owner's
-   word; until then the task sits in `waiting-owner`.
+   what runs before review. The subsystem reference (current truth) and its history entry are updated in the same
+   commits, so the review sees them.
+4. **Review.** `issue.py status N review`, then `issue.py review N --base <Base>` from the task's checkout. It gives
+   Codex the commit range, Done when and Inputs, posts the verdict as a comment and prints it; read only the verdict.
+   A blocking finding gets a fix commit, and the next review checks the fix and what it touches, not the whole task
+   again. Review may run while the slow checks run.
+5. **Close.** A task is done when its reviewed commit is on the branch the issue names and its checks passed: post
+   the closing comment, then `issue.py status N done`. A push to `main` or GitHub is its own step on the owner's
+   word: a job's milestone ends with a "Merge and push" issue that waits in `waiting-owner`; a lone task waits there
+   itself. Whoever pushes closes that issue.
 6. **Blocked on the owner.** `issue.py status N waiting-owner`, the question as a comment with the recommended answer
    first, and in the chat a push notification and the question itself.
 
