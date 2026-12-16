@@ -10,7 +10,7 @@ where every task stands. Read this before taking a task. `CLAUDE.md` holds the c
 | Who | Does |
 | ---- | ---- |
 | Owner | Goals, the order of the queue, decisions, pushes to `main` and GitHub, releases, server changes |
-| Claude Code | Author by default: takes a task, runs it to the end, dispatches subagents (skill `lean-execution`) |
+| Claude Code | Author by default: takes a task, runs it to the end, dispatches subagents (skill `lean-execution`); the queue controller hands it the next card (below) |
 | Codex | Independent reviewer, called by command (below); author of a task that touches no shared code (CI, tooling) when the owner assigns it |
 
 Every task has one author and one reviewer, never the same agent. The dev Mac (16 GB) runs one implementer at a time,
@@ -27,10 +27,10 @@ GitLab issues of `root/athenaeum` on the home GitLab (`http://192.168.31.208:908
 - **`owed`** marks a check owed after a merge (a smoke on real data, a Windows run). The issue stays open until the
   check passes.
 - New issues use the template **Task** (`.gitlab/issue_templates/Task.md`).
-- `python3 -I scripts/dev/issue.py` reads and writes issues: `list`, `show`, `new`, `take`, `comment`, `state`,
-  `status`, `review`, `milestone`, `setup` (its header lists the arguments). Every agent uses it rather than the raw
-  API: it prints only what a task needs, and a status change it cannot confirm is an error. Anything it does not
-  cover (a title, a milestone change) is edited in the GitLab page.
+- `python3 -I scripts/dev/issue.py` reads and writes issues: `list`, `next`, `show`, `new`, `take`, `comment`,
+  `state`, `status`, `review`, `milestone`, `setup` (its header lists the arguments). Every agent uses it rather
+  than the raw API: it prints only what a task needs, and a status change it cannot confirm is an error. Anything
+  it does not cover (a title, a milestone change) is edited in the GitLab page.
 
 ## A task, start to end
 
@@ -68,6 +68,27 @@ GitLab issues of `root/athenaeum` on the home GitLab (`http://192.168.31.208:908
   ```
 
 - Logs, lab output, diffs and tables stay on disk or in CI and are cited by path. They are never pasted into an issue.
+
+### The queue controller
+
+The owner can let the queue run by itself. One controller session takes the top card of Open and hands it to a task
+agent, then goes on to the next card. The skill `run-queue` holds the loop and the task agent's brief.
+
+- **Start** on the dev Mac, in the main checkout:
+  `caffeinate -i claude --permission-mode auto --remote-control queue "/run-queue"`. Remote Control puts the session
+  on the owner's phone, and `caffeinate` keeps the Mac awake. A number after `/run-queue` is the run's task limit
+  (default 2).
+- **A task agent** is the task session of the flow above: a fresh context per issue, or per "continue #N", with its
+  implementers below it, and the same checks and review. The controller reads only its report of 25 lines and the
+  issue's status on the board.
+- **Questions** come back through the controller, since a task agent cannot reach the owner. The agent posts the
+  question on its issue and moves it to `waiting-owner`. The controller sends a push notification and asks the
+  owner, posts the answer on the issue, and a fresh agent continues the task. While a question waits, the
+  controller takes the next card. The owner answering in GitLab starts the comment with `**Owner`.
+- **It stops** at the task limit and when Open has no card it may take. It also stops when an issue it did not
+  start is in `doing` or `review` (another session is working), on a task agent's failure or a usage limit, and
+  on the owner's word.
+- It never pushes, tags, releases or touches a server itself, and never reorders the board.
 
 ## Which checks
 

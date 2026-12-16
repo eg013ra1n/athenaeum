@@ -2,6 +2,8 @@
 """Read and write Athenaeum's task issues on the home GitLab (docs/process.md).
 
   issue.py list [--label L] [--milestone M] [--closed]
+  issue.py next [--count K] [--skip N]...        the board's Open list in its own order (top K, default 1),
+                                                 then the issues in doing, review and waiting-owner
   issue.py show N [--comments K]                 description and the last K comments (default 3)
   issue.py new TITLE [--milestone M] [--label L]... [--body-file F|-]   body defaults to the Task template
   issue.py take N [--branch B] [--base REF]      fill Branch and Base (default: this checkout's HEAD), status doing
@@ -33,7 +35,8 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 HOST = os.environ.get("ATHENAEUM_GITLAB", "http://192.168.31.208:9080").rstrip("/")
-PROJECT = urllib.parse.quote(os.environ.get("ATHENAEUM_GITLAB_PROJECT", "root/athenaeum"), safe="")
+PROJECT_PATH = os.environ.get("ATHENAEUM_GITLAB_PROJECT", "root/athenaeum")
+PROJECT = urllib.parse.quote(PROJECT_PATH, safe="")
 STATUS_LABELS = ("doing", "review", "waiting-owner")
 LABELS = {
     "doing": ("#1f78d1", "Status: the author is working on it"),
@@ -75,10 +78,7 @@ def token() -> str:
         die(f"no token: set GITLAB_TOKEN or create {path} ({e})")
 
 
-def api(method, path, params=None, body=None, ok404=False) -> Any:
-    url = f"{HOST}/api/v4/projects/{PROJECT}{path}"
-    if params:
-        url += "?" + urllib.parse.urlencode(params, doseq=True)
+def request(method, url, what, body=None, ok404=False) -> Any:
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method)
     req.add_header("PRIVATE-TOKEN", token())
@@ -90,13 +90,29 @@ def api(method, path, params=None, body=None, ok404=False) -> Any:
     except urllib.error.HTTPError as e:
         if e.code == 404 and ok404:
             return None
-        die(f"{method} {path} -> HTTP {e.code}: {e.read()[:300].decode(errors='replace')}")
+        die(f"{what} -> HTTP {e.code}: {e.read()[:300].decode(errors='replace')}")
     except urllib.error.URLError as e:
-        die(f"{method} {path} -> {e.reason} (is the home GitLab reachable?)")
+        die(f"{what} -> {e.reason} (is the home GitLab reachable?)")
     try:
         return json.loads(raw) if raw else None
     except json.JSONDecodeError:
-        die(f"{method} {path} -> not JSON: {raw[:200]!r}")
+        die(f"{what} -> not JSON: {raw[:200]!r}")
+
+
+def api(method, path, params=None, body=None, ok404=False) -> Any:
+    url = f"{HOST}/api/v4/projects/{PROJECT}{path}"
+    if params:
+        url += "?" + urllib.parse.urlencode(params, doseq=True)
+    return request(method, url, f"{method} {path}", body, ok404)
+
+
+def graphql(query, variables) -> Any:
+    """The board's order is GraphQL's alone: the REST issues API does not return relative positions."""
+    r = request("POST", f"{HOST}/api/graphql", "GraphQL", {"query": query, "variables": variables})
+    if not isinstance(r, dict) or r.get("errors") or not r.get("data"):
+        errors = r.get("errors") if isinstance(r, dict) else r
+        die(f"GraphQL -> {json.dumps(errors)[:300]}")
+    return r["data"]
 
 
 def git(*args) -> str:
@@ -188,6 +204,58 @@ def cmd_list(a):
         print(f"#{i['iid']}{labels} {i['title']}{ms}")
     if len(issues) == PER_PAGE:
         print(f"(first {PER_PAGE} only: narrow with --label or --milestone)", file=sys.stderr)
+
+
+BOARD_LISTS_Q = """query($p: ID!) { project(fullPath: $p) { boards { nodes { id name
+  lists { nodes { id listType } } } } } }"""
+OPEN_LIST_Q = """query($p: ID!, $b: BoardID!, $l: ListID, $after: String) { project(fullPath: $p) { board(id: $b) {
+  lists(id: $l) { nodes { issues(first: 100, after: $after) { pageInfo { hasNextPage endCursor }
+  nodes { iid title labels { nodes { title } } milestone { title } } } } } } } }"""
+
+
+def open_list_ids():
+    project = graphql(BOARD_LISTS_Q, {"p": PROJECT_PATH}).get("project")
+    if not project:
+        die(f"GraphQL does not see the project {PROJECT_PATH!r}")
+    boards = [b for b in project["boards"]["nodes"] if b["name"] == BOARD]
+    if len(boards) != 1:
+        die(f"{len(boards)} boards named {BOARD!r}; run issue.py setup")
+    lists = [l["id"] for l in boards[0]["lists"]["nodes"] if l["listType"] == "backlog"]
+    if not lists:
+        die(f"the {BOARD!r} board shows no Open list; turn it on in the board's settings")
+    return boards[0]["id"], lists[0]
+
+
+def card_line(iid, title, labels, milestone):
+    labels = f" [{', '.join(labels)}]" if labels else ""
+    ms = f" ({milestone})" if milestone else ""
+    return f"#{iid}{labels} {title}{ms}"
+
+
+def cmd_next(a):
+    if a.count < 1:
+        die("--count must be 1 or more")
+    board, open_list = open_list_ids()
+    skip, cards, after = set(a.skip or ()), [], None
+    while len(cards) < a.count:
+        data = graphql(OPEN_LIST_Q, {"p": PROJECT_PATH, "b": board, "l": open_list, "after": after})
+        try:
+            page = data["project"]["board"]["lists"]["nodes"][0]["issues"]
+        except (KeyError, IndexError, TypeError):
+            die("GitLab did not return the board's Open list")
+        cards += [i for i in page["nodes"] if int(i["iid"]) not in skip]
+        if not page["pageInfo"]["hasNextPage"]:
+            break
+        after = page["pageInfo"]["endCursor"]
+    for i in cards[: a.count]:
+        labels = [l["title"] for l in i["labels"]["nodes"]]
+        print("next: " + card_line(i["iid"], i["title"], labels, (i.get("milestone") or {}).get("title")))
+    if not cards:
+        print("next: none (the Open list is empty" + (", or every card is skipped)" if skip else ")"))
+    for status in STATUS_LABELS:
+        for i in api("GET", "/issues", {"state": "opened", "labels": status, "per_page": PER_PAGE}):
+            ms = i["milestone"]["title"] if i.get("milestone") else None
+            print(f"{status}: " + card_line(i["iid"], i["title"], [], ms))
 
 
 def cmd_show(a):
@@ -339,6 +407,11 @@ def main():
     s.add_argument("--milestone")
     s.add_argument("--closed", action="store_true")
     s.set_defaults(func=cmd_list)
+
+    s = sub.add_parser("next")
+    s.add_argument("--count", type=int, default=1)
+    s.add_argument("--skip", type=int, action="append")
+    s.set_defaults(func=cmd_next)
 
     s = sub.add_parser("show")
     s.add_argument("n", type=int)
