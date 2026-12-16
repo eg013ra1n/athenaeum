@@ -121,8 +121,14 @@ def graphql(query, variables) -> Any:
 
 
 @functools.lru_cache(maxsize=None)
-def git_ok(*args) -> bool:
-    return subprocess.run(["git", *args], capture_output=True).returncode == 0
+def git_test(*args, no=(1,)) -> bool:
+    """A git lookup: True on exit 0, False on an exit code in `no`; any other failure is an error, not an answer."""
+    r = subprocess.run(["git", *args], capture_output=True, text=True)
+    if r.returncode == 0:
+        return True
+    if r.returncode in no:
+        return False
+    die(f"git {' '.join(args)}: {r.stderr.strip() or f'exit {r.returncode}'}")
 
 
 def git(*args) -> str:
@@ -259,37 +265,56 @@ def card_line(iid, title, labels, milestone, desc, note=""):
 
 
 def branch_holders():
-    """Branch -> the open issues taken on it (a Base recorded): their unreviewed work may sit on that branch."""
-    holders = {}
+    """The open issues taken on a branch (a Base recorded), as (iid, branch, base): Base..branch is their unreviewed
+    work, and the branch itself may also carry their uncommitted edits."""
+    holders = []
     for i in all_pages("/issues", {"state": "opened", "order_by": "created_at", "sort": "asc"}):
         branch, base = branch_base(description(i))
         if base and named_branch(branch):
-            holders.setdefault(branch, set()).add(int(i["iid"]))
+            holders.append((int(i["iid"]), branch, base))
     return holders
 
 
-def card_blocker(card, holders):
-    """Why the queue may not dispatch the card, or "" when it may. Safe are an existing branch, or exactly
-    "a branch from <ref>" for a known commit, that no other taken issue holds: its unreviewed work sits there. For an
-    empty Branch `take` would record whatever the checkout is on, and a phrase or a new name hides where work starts."""
-    def held_by(branch):
-        held = holders.get(branch, set()) - {int(card["iid"])}
-        return f"{branch} held by " + ", ".join(f"#{n}" for n in sorted(held)) if held else ""
+def takes_over(start, start_branch, branch, base):
+    """Whether work starting at the commit `start` would build on what an issue taken on `branch` at `base` has not
+    had reviewed: the same branch, or any commit of base..branch among start's ancestors. Asked by content, so no
+    alias (refs/heads/x, HEAD, a commit id) gets round it."""
+    if start_branch == branch:
+        return True
+    tip = f"refs/heads/{branch}"
+    if not git_test("show-ref", "--verify", "--quiet", tip):
+        return False
+    r = subprocess.run(["git", "merge-base", "--all", start, tip], capture_output=True, text=True)
+    if r.returncode not in (0, 1):
+        die(f"git merge-base --all {start} {tip}: {r.stderr.strip() or f'exit {r.returncode}'}")
+    # a common ancestor outside base's history is a commit of base..branch that start contains
+    return any(not git_test("merge-base", "--is-ancestor", m, base) for m in r.stdout.split())
 
+
+def card_blocker(card, holders):
+    """Why the queue may not dispatch the card, or "" when it may: an existing branch, or exactly "a branch from <ref>"
+    for a known commit, whose start holds no other taken issue's unreviewed work. For an empty Branch `take` would
+    record whatever the checkout is on, and a phrase or a new name hides where the work starts."""
     branch, _ = branch_base(description(card))
     if not branch:
         return "no branch to work on"
     new = NEW_BRANCH_RE.match(branch)
     if new:
-        ref = new.group(1)
-        if not git_ok("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"):
-            return f"starts from {ref}, which this repo does not know"
-        return held_by(ref)
-    if not named_branch(branch) or not git_ok("check-ref-format", "--branch", branch):
-        return "not one branch"
-    if not git_ok("show-ref", "--verify", "--quiet", f"refs/heads/{branch}"):
-        return f"no branch {branch} here yet: write \"a branch from <ref>\""
-    return held_by(branch)
+        start = new.group(1)
+        if start.startswith("-") or not git_test("rev-parse", "--verify", "--quiet", f"{start}^{{commit}}"):
+            return f"starts from {start}, which this repo does not know"
+    else:
+        if (not named_branch(branch) or branch.startswith("-")
+                or not git_test("check-ref-format", "--branch", branch, no=(1, 128))):
+            return "not one branch"
+        start = f"refs/heads/{branch}"
+        if not git_test("show-ref", "--verify", "--quiet", start):
+            return f"no branch {branch} here yet: write \"a branch from <ref>\""
+    full = git("rev-parse", "--symbolic-full-name", start)
+    start_branch = full.removeprefix("refs/heads/") if full.startswith("refs/heads/") else None
+    held = sorted(iid for iid, b, base in holders
+                  if iid != int(card["iid"]) and takes_over(start, start_branch, b, base))
+    return "would build on the unreviewed work of " + ", ".join(f"#{n}" for n in held) if held else ""
 
 
 def all_pages(path, params):
@@ -305,6 +330,7 @@ def all_pages(path, params):
 def cmd_next(a):
     if a.count < 1:
         die("--count must be 1 or more")
+    git("rev-parse", "--git-dir")  # the branch checks need this repo: outside it, fail rather than pass cards over
     board, open_list = open_list_ids()
     holders = branch_holders()
     skip, cards, after, passed = set(a.skip or ()), [], None, []
