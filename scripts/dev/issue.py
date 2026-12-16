@@ -168,7 +168,9 @@ NEW_BRANCH_RE = re.compile(r"^a branch from (\S+)$")
 
 
 def named_branch(branch):
-    """The one branch of this repo an issue names, or None: empty, or a phrase."""
+    """The one branch of this repo an issue names, as its short name (`refs/heads/` dropped), or None: empty, or a
+    phrase."""
+    branch = branch.removeprefix("refs/heads/")
     return branch if branch and not re.search(r"\s", branch) else None
 
 
@@ -271,7 +273,7 @@ def branch_holders():
     for i in all_pages("/issues", {"state": "opened", "order_by": "created_at", "sort": "asc"}):
         branch, base = branch_base(description(i))
         if base and named_branch(branch):
-            holders.append((int(i["iid"]), branch, base))
+            holders.append((int(i["iid"]), named_branch(branch), base))
     return holders
 
 
@@ -304,12 +306,12 @@ def card_blocker(card, holders):
         if start.startswith("-") or not git_test("rev-parse", "--verify", "--quiet", f"{start}^{{commit}}"):
             return f"starts from {start}, which this repo does not know"
     else:
-        if (not named_branch(branch) or branch.startswith("-")
-                or not git_test("check-ref-format", "--branch", branch, no=(1, 128))):
+        name = named_branch(branch)
+        if not name or name.startswith("-") or not git_test("check-ref-format", "--branch", name, no=(1, 128)):
             return "not one branch"
-        start = f"refs/heads/{branch}"
+        start = f"refs/heads/{name}"
         if not git_test("show-ref", "--verify", "--quiet", start):
-            return f"no branch {branch} here yet: write \"a branch from <ref>\""
+            return f"no branch {name} here yet: write \"a branch from <ref>\""
     full = git("rev-parse", "--symbolic-full-name", start)
     start_branch = full.removeprefix("refs/heads/") if full.startswith("refs/heads/") else None
     held = sorted(iid for iid, b, base in holders
@@ -407,8 +409,10 @@ def cmd_take(a):
     if recorded and not a.force:
         die(f"#{a.n} was taken already at Base `{recorded}`: a continuing session keeps Branch and Base "
             "(issue.py status N doing); --force moves them")
-    branch = a.branch or git("rev-parse", "--abbrev-ref", "HEAD")
-    if named_branch(named) and branch != named and not a.force:
+    branch = named_branch(a.branch or git("rev-parse", "--abbrev-ref", "HEAD")) or ""
+    if not branch or branch == "HEAD":
+        die("no branch to record: this checkout's HEAD is detached; check out the task's branch or give --branch")
+    if named_branch(named) and branch != named_branch(named) and not a.force:
         die(f"#{a.n} names the branch {named}, not {branch}: take it from that branch's checkout, or --force")
     base = git("rev-parse", "--short", a.base or "HEAD")
     line = f"- Branch: `{branch}` · Base: `{base}`"
