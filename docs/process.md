@@ -89,14 +89,14 @@ agent, then goes on to the next card. The skill `run-queue` holds the loop and t
   the owner's yes in the controller's chat: every agent writes to GitLab with the owner's token, so a comment there
   is never that approval. A task's own branch or a `test/` or `wintest/` branch pushed to `origin` needs none.
 - **One task per branch at a time.** A card waits while it would build on the unreviewed work of another open
-  issue taken with a Base: its branch, or the ref its new branch starts from, is that issue's branch or contains a
-  commit of its Base..branch. The controller takes only cards whose Branch line names an existing branch, or reads
-  "a branch from <ref>"; it passes over the rest and tells the owner which. A branch is read only as a local
-  branch spelled exactly, by a plain short name (letters, digits and `. _ / -`, not `HEAD`, not under `refs/`), and
-  `<ref>` only as such a branch or a commit id: a taken issue whose Branch line is not plain holds every card until
-  it is fixed. `issue.py take` applies the same rule to a session the owner starts,
-  unless `--force`. It also refuses an issue already taken, since a continuing session keeps its Branch and Base,
-  one taken from another branch than it names, and for "a branch from <ref>" the ref itself.
+  issue taken with a Base: its branch, or the branch its new branch starts from, is that issue's branch or contains
+  a commit of its Base..branch. The controller takes only cards whose Branch line names an existing local branch,
+  or reads "a branch from <branch>"; it passes over the rest and tells the owner which. A branch is read only as a
+  local branch spelled exactly, by a plain short name (letters, digits and `. _ / -`, not `HEAD`, not under
+  `refs/`): a taken issue whose Branch line is not plain holds every card until it is fixed. `issue.py take`
+  applies the same rule to a session the owner starts, unless `--force`. It also refuses an issue already taken,
+  since a continuing session keeps its Branch and Base, one taken from another branch than it names, and for
+  "a branch from <branch>" that branch itself.
 - **It stops** at the task limit and when Open has no card it may take. It also stops when an issue it did not
   start is in `doing` or `review` (another session is working), on a task agent's failure or a usage limit, and
   on the owner's word.

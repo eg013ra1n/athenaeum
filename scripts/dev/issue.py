@@ -4,7 +4,7 @@
   issue.py list [--label L] [--milestone M] [--closed]
   issue.py next [--count K] [--skip N]... [--free]   the board's Open list in its own order (top K, default 1),
                                                  then the issues in doing, review and waiting-owner, with branches;
-                                                 --free: only cards on an existing branch, or "a branch from <ref>",
+                                                 --free: only cards on an existing branch, or "a branch from <branch>",
                                                  that no other taken issue holds; the rest listed as passed over
   issue.py show N [--comments K]                 description and the last K comments (default 3)
   issue.py new TITLE [--milestone M] [--label L]... [--body-file F|-]   body defaults to the Task template
@@ -296,9 +296,8 @@ def branch_holders():
 
 
 def takes_over(start, start_ref, ref, base):
-    """Whether work starting at `start` (a refs/heads/ ref, `start_ref` the same; or a full commit id, `start_ref`
-    "") would build on what an issue taken on `ref` at `base` has not had reviewed: the same branch, or any commit of
-    base..ref among start's ancestors. Asked by content, so a commit id cannot get round it."""
+    """Whether work starting at `start` (a refs/heads/ ref, as is `start_ref`) would build on what an issue taken on
+    `ref` at `base` has not had reviewed: the same branch, or any commit of base..ref among start's ancestors."""
     if ref is None or start_ref == ref:  # card_blocker reports an unreadable holder before asking
         return True
     if ref.removeprefix("refs/heads/") not in local_branches():
@@ -310,28 +309,23 @@ def takes_over(start, start_ref, ref, base):
     return any(not git_test("merge-base", "--is-ancestor", m, base) for m in r.stdout.split())
 
 
-HEX_RE = re.compile(r"^[0-9a-f]{7,40}$")
-
-
 def work_start(branch):
-    """Where a card's work starts, as (start, start_ref, "") or ("", "", why the Branch line cannot be read). The
-    start is a local branch spelled exactly (start_ref the same refs/heads/ ref) or, for "a branch from <commit id>",
-    the full commit id (start_ref ""). Nothing else is read: a tag, a remote branch or an ambiguous name could mean
-    another commit than the card's author saw. `next` and `take` both ask here."""
+    """Where a card's work starts, as (start, start_ref, "") or ("", "", why the Branch line cannot be read): a local
+    branch with a plain name, spelled exactly, for both "<branch>" and "a branch from <branch>". Nothing else is
+    read: a tag, a remote branch, a commit id or an ambiguous name could mean another commit than the card's author
+    saw. `next` and `take` both ask here."""
     if not branch:
         return "", "", "no branch to work on"
     new = NEW_BRANCH_RE.match(branch)
     if new:
         start = new.group(1)
-        if start in local_branches():
-            return f"refs/heads/{start}", f"refs/heads/{start}", ""
-        if HEX_RE.match(start) and git_test("rev-parse", "--verify", "--quiet", f"{start}^{{commit}}"):
-            return git("rev-parse", "--verify", f"{start}^{{commit}}"), "", ""
-        return "", "", f"starts from {start}, not a local branch or commit id of this repo"
+        if not plain(start) or start not in local_branches():
+            return "", "", f"starts from {start}, not a local branch of this repo with a plain name"
+        return f"refs/heads/{start}", f"refs/heads/{start}", ""
     if not plain(branch):
         return "", "", "not one plain branch name"
     if branch not in local_branches():
-        return "", "", f"no branch {branch} here yet: write \"a branch from <ref>\""
+        return "", "", f"no branch {branch} here yet: write \"a branch from <branch>\""
     return f"refs/heads/{branch}", f"refs/heads/{branch}", ""
 
 
@@ -351,8 +345,8 @@ def held_work(start, start_ref, holders, me):
 
 
 def card_blocker(card, holders):
-    """Why the queue may not dispatch the card, or "" when it may: an existing branch, or exactly "a branch from <ref>"
-    for a known commit, whose start holds no other taken issue's unreviewed work. For an empty Branch `take` would
+    """Why the queue may not dispatch the card, or "" when it may: an existing branch, or exactly "a branch from
+    <branch>", whose start holds no other taken issue's unreviewed work. For an empty Branch `take` would
     record whatever the checkout is on, and a phrase or a new name hides where the work starts."""
     start, start_ref, why = work_start(branch_base(description(card))[0])
     return why or held_work(start, start_ref, holders, int(card["iid"]))
