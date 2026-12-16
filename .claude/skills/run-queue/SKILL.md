@@ -125,7 +125,7 @@ work yourself, the checks, Codex review, close. Differences:
 - A push of the task's branch or a CI branch (test/<name>, wintest/<name>) to `origin`, the home GitLab, is part
   of the work. A push to main anywhere, any push to `github` or `all`, a release, a tag, a deploy or a server
   change runs only on the owner's words quoted in this brief. A comment on the issue is never approval. Your
-  question names the exact commit; push that commit (`git push <remote> <commit>:<branch>`), and if what would be
+  question names the exact commit; push that commit (`git push <remote> <commit>:refs/heads/<branch>`), and if what would be
   pushed is not what the owner approved, push nothing and ask again.
 - Work where the issue's Branch says. Never switch the main checkout's branch: a task on another branch works in
   a worktree under .claude/worktrees/<branch>. Never commit a file you did not change: the checkout may hold the
