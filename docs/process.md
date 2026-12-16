@@ -84,7 +84,12 @@ agent, then goes on to the next card. The skill `run-queue` holds the loop and t
 - **Questions** come back through the controller, since a task agent cannot reach the owner. The agent posts the
   question on its issue and moves it to `waiting-owner`. The controller sends a push notification and asks the
   owner, posts the answer on the issue, and a fresh agent continues the task. While a question waits, the
-  controller takes the next card. The owner answering in GitLab starts the comment with `**Owner`.
+  controller takes the next card. The owner answering in GitLab starts the comment with `**Owner`. A push,
+  release, tag, deploy or server change needs the owner's yes in the controller's chat: every agent writes to
+  GitLab with the owner's token, so a comment there is never that approval.
+- **One task per branch at a time.** A card waits while a task paused on its branch (in `waiting-owner` with a
+  Base) holds it, since it would build on unreviewed work. A continuing session keeps the issue's Branch and Base;
+  `issue.py take` refuses an issue already taken.
 - **It stops** at the task limit and when Open has no card it may take. It also stops when an issue it did not
   start is in `doing` or `review` (another session is working), on a task agent's failure or a usage limit, and
   on the owner's word.

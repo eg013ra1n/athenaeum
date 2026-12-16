@@ -3,10 +3,11 @@
 
   issue.py list [--label L] [--milestone M] [--closed]
   issue.py next [--count K] [--skip N]...        the board's Open list in its own order (top K, default 1),
-                                                 then the issues in doing, review and waiting-owner
+                                                 then the issues in doing, review and waiting-owner; with branches
   issue.py show N [--comments K]                 description and the last K comments (default 3)
   issue.py new TITLE [--milestone M] [--label L]... [--body-file F|-]   body defaults to the Task template
-  issue.py take N [--branch B] [--base REF]      fill Branch and Base (default: this checkout's HEAD), status doing
+  issue.py take N [--branch B] [--base REF] [--force]   fill Branch and Base (default: this checkout's HEAD),
+                                                 status doing; refuses an issue whose Base is set, unless --force
   issue.py comment N [--body-file F|-]           default: stdin
   issue.py state N TEXT                          replace the description's "## State" section
   issue.py status N queue|doing|review|waiting-owner|done
@@ -58,6 +59,7 @@ STATE_RE = section_re("State")
 DONE_RE = section_re("Done when")
 INPUTS_RE = section_re("Inputs")
 BRANCH_RE = re.compile(r"^- Branch:.*$", re.M)
+BRANCH_BASE_RE = re.compile(r"^- Branch:[ \t]*`?([^`·\n]*?)`?[ \t]*·[ \t]*Base:[ \t]*`?([^`\s]*)`?[ \t]*$", re.M)
 VERDICT_RE = re.compile(r"verdict:\s*(ready|not ready)", re.I)
 
 
@@ -142,6 +144,12 @@ def section(desc, regex):
     return m.group(2).strip() if m else ""
 
 
+def branch_base(desc):
+    """The Inputs line `- Branch: B · Base: X`, either part possibly empty."""
+    m = BRANCH_BASE_RE.search(desc)
+    return (m.group(1).strip(), m.group(2).strip()) if m else ("", "")
+
+
 def set_state(desc, text):
     text = text.strip() + "\n"
     if STATE_RE.search(desc):
@@ -210,7 +218,7 @@ BOARD_LISTS_Q = """query($p: ID!) { project(fullPath: $p) { boards { nodes { id 
   lists { nodes { id listType } } } } } }"""
 OPEN_LIST_Q = """query($p: ID!, $b: BoardID!, $l: ListID, $after: String) { project(fullPath: $p) { board(id: $b) {
   lists(id: $l) { nodes { issues(first: 100, after: $after) { pageInfo { hasNextPage endCursor }
-  nodes { iid title labels { nodes { title } } milestone { title } } } } } } } }"""
+  nodes { iid title description labels { nodes { title } } milestone { title } } } } } } } }"""
 
 
 def open_list_ids():
@@ -226,10 +234,22 @@ def open_list_ids():
     return boards[0]["id"], lists[0]
 
 
-def card_line(iid, title, labels, milestone):
+def card_line(iid, title, labels, milestone, desc):
     labels = f" [{', '.join(labels)}]" if labels else ""
     ms = f" ({milestone})" if milestone else ""
-    return f"#{iid}{labels} {title}{ms}"
+    branch, base = branch_base((desc or "").replace("\r\n", "\n"))
+    where = f" · branch {branch or 'not named'}" + (f", base {base}" if base else "")
+    return f"#{iid}{labels} {title}{ms}{where}"
+
+
+def all_pages(path, params):
+    items, page = [], 1
+    while True:
+        got = api("GET", path, {**params, "per_page": PER_PAGE, "page": page})
+        items += got
+        if len(got) < PER_PAGE:
+            return items
+        page += 1
 
 
 def cmd_next(a):
@@ -249,13 +269,14 @@ def cmd_next(a):
         after = page["pageInfo"]["endCursor"]
     for i in cards[: a.count]:
         labels = [l["title"] for l in i["labels"]["nodes"]]
-        print("next: " + card_line(i["iid"], i["title"], labels, (i.get("milestone") or {}).get("title")))
+        print("next: " + card_line(i["iid"], i["title"], labels, (i.get("milestone") or {}).get("title"),
+                                   i.get("description")))
     if not cards:
         print("next: none (the Open list is empty" + (", or every card is skipped)" if skip else ")"))
     for status in STATUS_LABELS:
-        for i in api("GET", "/issues", {"state": "opened", "labels": status, "per_page": PER_PAGE}):
+        for i in all_pages("/issues", {"state": "opened", "labels": status, "order_by": "created_at", "sort": "asc"}):
             ms = i["milestone"]["title"] if i.get("milestone") else None
-            print(f"{status}: " + card_line(i["iid"], i["title"], [], ms))
+            print(f"{status}: " + card_line(i["iid"], i["title"], [], ms, i.get("description")))
 
 
 def cmd_show(a):
@@ -293,6 +314,10 @@ def cmd_new(a):
 
 def cmd_take(a):
     issue = api("GET", f"/issues/{a.n}")
+    _, recorded = branch_base(description(issue))
+    if recorded and not a.force:
+        die(f"#{a.n} was taken already at Base `{recorded}`: a continuing session keeps Branch and Base "
+            "(issue.py status N doing); --force moves them")
     branch = a.branch or git("rev-parse", "--abbrev-ref", "HEAD")
     base = git("rev-parse", "--short", a.base or "HEAD")
     line = f"- Branch: `{branch}` · Base: `{base}`"
@@ -429,6 +454,7 @@ def main():
     s.add_argument("n", type=int)
     s.add_argument("--branch")
     s.add_argument("--base")
+    s.add_argument("--force", action="store_true")
     s.set_defaults(func=cmd_take)
 
     s = sub.add_parser("comment")
