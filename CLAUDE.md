@@ -7,6 +7,10 @@ Guidance for Claude Code working in the Athenaeum repo.
 Athenaeum is a desktop + web app for astrophotographers to manage FITS/XISF image files and their metadata catalog (frame-set clustering by sky coordinates, calibration matching, ZIP archive, plate-solving, export templates). Tauri 2 desktop shell, Axum/SSE web server, shared `athenaeum-core` library, SQLite catalog, React/TS frontend.
 Code from a book's code listing is never copied. Another program's source is read freely (owner, 2026-12-08); its code is taken only when its licence allows it inside our Apache-2.0 crates, always rewritten in Rust (never vendored C or Python, never linked through FFI or bindings) (MIT, BSD, Apache-2.0, or MPL-2.0 kept in its own file), with the original licence header, a line naming the program, file and commit, and the crate's `license` field updated. GPL and LGPL code (Siril, SExtractor, sep's core) is read, never copied: we write our own code from what we learned and cite the program and file beside the paper (owner, 2026-12-08). Every algorithm cites its published method (authors, full title, journal) under a References section, and another program is never the truth our numbers are judged by. Other programs may be named (owner, 2026-11-25); older text calls the comparison program "the ERP" and is not renamed.
 
+## How we work
+
+Tasks live in GitLab issues on the home GitLab (`root/athenaeum`): a milestone per job, an issue per task, the status on the board. Take a task in a fresh session and read its issue and what its Inputs name, nothing older. The author commits, Codex reviews by command, and the task's state goes in its issue, never in ledger files or agent memory. `scripts/dev/issue.py` reads and writes issues. Roles, the task flow, the checks, the machines and the documentation layers: `docs/process.md`.
+
 ## Workspace Layout
 
 Cargo workspace + git submodule:
@@ -60,10 +64,11 @@ DB lives in OS app-data dir for desktop; `/data` (or `$ATHENAEUM_DB_PATH`) in Do
 
 ## Docs map
 
-`CLAUDE.md` is a map: rules, workspace, one block per subsystem. The references are the source of truth for details, rulings and acceptance history — read the one for the subsystem you are about to change. Text moved out of this file sits under "Detail moved from CLAUDE.md" in each reference.
+`CLAUDE.md` is a map: rules, workspace, one block per subsystem. The references are the source of truth for how each part works now — read the one for the subsystem you are about to change; rulings and acceptance history move to a `history.md` beside each as it is split (`docs/process.md`). Text moved out of this file sits under "Detail moved from CLAUDE.md" in each reference.
 
 | Subsystem | Reference |
 | ---- | ---- |
+| How we work: tracker, task flow, checks, machines, documentation layers | `docs/process.md` |
 | Architecture: module map, Tauri command count, adding a command | `docs/architecture/commands.md` |
 | Frontend conventions · Settings page contract | `docs/frontend/conventions.md` · `docs/settings/README.md` |
 | Notifications · listener pattern | `docs/frontend/notifications.md` |
@@ -82,7 +87,7 @@ DB lives in OS app-data dir for desktop; `/data` (or `$ATHENAEUM_DB_PATH`) in Do
 | In-app updates | `docs/updates/README.md` |
 | MCP (assistant access) | `docs/mcp/README.md` |
 | Release (pipeline, branching) · procedure | `docs/release/README.md` · `.claude/skills/release/SKILL.md` |
-| Design specs · plans · research | `docs/superpowers/{specs,plans,research}/`; unverified smokes and do-not-re-flag decisions in `docs/superpowers/open-items.md` |
+| Designs | `docs/design/`; the archive of specs, plans and research written until 2026-12 in `docs/superpowers/` (open a file only through a link); unverified smokes and do-not-re-flag decisions in `docs/superpowers/open-items.md` until they move to `owed` issues |
 
 ## Module Map
 

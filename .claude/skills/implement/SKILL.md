@@ -10,8 +10,9 @@ Read CLAUDE.md first if anything below is unclear — it is the source of truth.
 
 ## Before writing code
 
-1. **Read the plan/spec completely.** Most live under `docs/superpowers/specs/`
-   and `docs/superpowers/plans/`. Note scope boundaries before touching anything.
+1. **Read the task's issue and what its Inputs name** (`python3 -I scripts/dev/issue.py
+   show N`; `docs/process.md`): the design under `docs/design/`, or the plan section in
+   the `docs/superpowers/` archive. Note scope boundaries before touching anything.
 2. **Locate the layers you'll touch.** Logic belongs in `athenaeum-core`; the
    Tauri/Axum layers are thin wrappers. Find the relevant `commands/<domain>.rs`,
    its mirror `routes/<domain>.rs`, the core module, and the frontend page/hook.

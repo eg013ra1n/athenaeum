@@ -81,10 +81,11 @@ original language.
    ```
 
    Status is one of `analyzed → planned → fixed → released`.
-7. **Hand off**: summarize findings to the owner and propose the next step —
-   superpowers:brainstorming when the fix design is unclear,
-   superpowers:writing-plans when it's clear; implementation later via agents
-   per the owner's subagent rules (rust-engineer / frontend-dev, opus).
+7. **Hand off**: summarize findings to the owner and propose the next step:
+   a design discussion when the fix design is unclear, otherwise a task issue
+   from the Task template (`docs/process.md`) with the report linked;
+   implementation later via agents per the owner's subagent rules
+   (rust-engineer / frontend-dev, opus).
 
 ## Report template
 
