@@ -280,15 +280,16 @@ def local_branches():
 
 
 def reviewed(iid, ref):
-    """Whether the issue's last Codex verdict is `ready` and names its branch's tip: then Base..branch is reviewed
-    work, which may already be merged elsewhere, and it holds nothing while it waits for a push or an owed check."""
+    """Whether the issue's last Codex review says `ready` in every verdict it gives and names its branch's tip: then
+    Base..branch is reviewed work, which may already be merged elsewhere. Only the issue changes its own branch while
+    it is open (held_work keeps everyone else off it), so the tip is its own last commit."""
     if ref is None or ref.removeprefix("refs/heads/") not in local_branches():
         return False
     notes = all_pages(f"/issues/{iid}/notes", {"sort": "desc", "order_by": "created_at"})
     review = next((n["body"] for n in notes if not n.get("system") and REVIEW_HEAD_RE.match(n["body"] or "")), "")
     head = REVIEW_HEAD_RE.match(review)
-    verdict = VERDICT_RE.findall(review)
-    if not head or not verdict or verdict[-1].lower() != "ready":
+    verdicts = [v.lower() for v in VERDICT_RE.findall(review)]
+    if not head or not verdicts or any(v != "ready" for v in verdicts):
         return False
     if not git_test("rev-parse", "--verify", "--quiet", f"{head.group(1)}^{{commit}}"):
         return False
@@ -296,11 +297,10 @@ def reviewed(iid, ref):
 
 
 def branch_holders():
-    """The open issues whose taken work is not reviewed yet (a Base recorded, and no `ready` verdict on the branch's
-    tip), as (iid, refs/heads/<branch> or None, base): Base..branch is that work, and the branch may also carry their
-    uncommitted edits. `take` records only plain names; a Branch that is not plain (edited by hand, or recorded
-    before this rule) gives None, which holds every card. A name differing only in case from a local branch is read
-    as that branch."""
+    """The open issues taken (a Base recorded), as (iid, refs/heads/<branch> or None, base, reviewed): each holds its
+    branch while open, and until reviewed also Base..branch wherever it was merged. `take` records only plain names;
+    a Branch that is not plain (edited by hand, or recorded before this rule) gives None, which holds every card. A
+    name differing only in case from a local branch is read as that branch."""
     by_case = {b.casefold(): b for b in local_branches()}
     holders = []
     for i in all_pages("/issues", {"state": "opened", "order_by": "created_at", "sort": "asc"}):
@@ -309,16 +309,18 @@ def branch_holders():
             ref = None
             if plain(branch):
                 ref = "refs/heads/" + (branch if branch in local_branches() else by_case.get(branch.casefold(), branch))
-            if not reviewed(int(i["iid"]), ref):
-                holders.append((int(i["iid"]), ref, base))
+            holders.append((int(i["iid"]), ref, base, reviewed(int(i["iid"]), ref)))
     return holders
 
 
-def takes_over(start, start_ref, ref, base):
-    """Whether work starting at `start` (a refs/heads/ ref, as is `start_ref`) would build on what an issue taken on
-    `ref` at `base` has not had reviewed: the same branch, or any commit of base..ref among start's ancestors."""
+def takes_over(start, start_ref, ref, base, rev):
+    """Whether work starting at `start` (a refs/heads/ ref, as is `start_ref`) would take over from an issue taken
+    on `ref` at `base`: its branch, held while it is open even once reviewed (a push it waits for must not carry
+    another task's commits); or, until it is reviewed (`rev`), any commit of base..ref among start's ancestors."""
     if ref is None or start_ref == ref:  # card_blocker reports an unreadable holder before asking
         return True
+    if rev:
+        return False
     if ref.removeprefix("refs/heads/") not in local_branches():
         return False  # the branch is gone: no commit of it can be under start
     r = subprocess.run(["git", "merge-base", "--all", start, ref], capture_output=True, text=True)
@@ -349,7 +351,7 @@ def work_start(branch):
 
 
 def unreadable_holders(holders):
-    return ", ".join(f"#{iid}" for iid, ref, _ in holders if ref is None)
+    return ", ".join(f"#{h[0]}" for h in holders if h[1] is None)
 
 
 def held_work(start, start_ref, holders, me):
@@ -359,8 +361,8 @@ def held_work(start, start_ref, holders, me):
     unreadable = unreadable_holders(others)
     if unreadable:
         return f"{unreadable} taken on a Branch line that is not one plain branch name: fix it first"
-    held = [f"#{iid}" for iid, ref, base in others if takes_over(start, start_ref, ref, base)]
-    return "would build on the unreviewed work of " + ", ".join(held) if held else ""
+    held = [f"#{iid}" for iid, ref, base, rev in others if takes_over(start, start_ref, ref, base, rev)]
+    return "would take over the branch or unreviewed work of " + ", ".join(held) if held else ""
 
 
 def card_blocker(card, holders):

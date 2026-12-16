@@ -26,14 +26,14 @@ is this run's task limit; the default is 2, and "до конца" means no limit
 
 ## The loop
 
-1. `python3 -I scripts/dev/issue.py next --free --count 3`, with `--skip M` for each card this run found blocked.
-   It prints the top cards of Open in the board's order that the queue may dispatch, then the issues in `doing`,
-   `review` and `waiting-owner`, each with its branch, and its base once taken. `--free` passes over a card that
-   would build on another taken issue's unreviewed work (no `ready` verdict on its branch's tip yet): the card's
-   branch, or the branch its new branch starts from, is that issue's branch or contains a commit of its
-   Base..branch. It also passes over a card whose Branch line is
-   empty, not one plain branch name, or a branch that does not exist yet, and every card while a taken issue's
-   Branch line is not a plain name. Its `passed over:` line names each with the reason; tell the owner once per run.
+1. `python3 -I scripts/dev/issue.py next --free --count 3`, with `--skip M` for each card this run found blocked. It
+   prints the top cards of Open in the board's order that the queue may dispatch, then the issues in `doing`, `review`
+   and `waiting-owner`, each with its branch, and its base once taken. `--free` passes over a card whose branch, or
+   the branch its new branch starts from, is another open taken issue's branch, or contains a commit of its
+   Base..branch while that work is not reviewed (no `ready` verdict on its branch's tip yet). It also passes over a
+   card whose Branch line is empty, not one plain branch name, or a branch that does not exist yet, and every card
+   while a taken issue's Branch line is not a plain name. Its `passed over:` line names each with the reason; tell the
+   owner once per run.
 2. Choose, in this order:
    - At the run's start, an issue in `doing` or `review`: ask the owner whether it is left over from a stopped run
      (continue it) or another session is working on it (stop the run). Later in the run, such an issue that this run
@@ -124,7 +124,9 @@ work yourself, the checks, Codex review, close. Differences:
   commands for a push or release), `issue.py status <N> waiting-owner`, and return.
 - A push of the task's branch or a CI branch (test/<name>, wintest/<name>) to `origin`, the home GitLab, is part
   of the work. A push to main anywhere, any push to `github` or `all`, a release, a tag, a deploy or a server
-  change runs only on the owner's words quoted in this brief. A comment on the issue is never approval.
+  change runs only on the owner's words quoted in this brief. A comment on the issue is never approval. Your
+  question names the exact commit; push that commit (`git push <remote> <commit>:<branch>`), and if what would be
+  pushed is not what the owner approved, push nothing and ask again.
 - Work where the issue's Branch says. Never switch the main checkout's branch: a task on another branch works in
   a worktree under .claude/worktrees/<branch>. Never commit a file you did not change: the checkout may hold the
   owner's own edits.
