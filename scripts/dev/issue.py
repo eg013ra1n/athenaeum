@@ -4,8 +4,8 @@
   issue.py list [--label L] [--milestone M] [--closed]
   issue.py next [--count K] [--skip N]... [--free]   the board's Open list in its own order (top K, default 1),
                                                  then the issues in doing, review and waiting-owner, with branches;
-                                                 --free: only cards naming one branch no other taken issue holds,
-                                                 or "a branch from <ref>"
+                                                 --free: only cards on an existing branch, or "a branch from <ref>",
+                                                 that no other taken issue holds; the rest listed as passed over
   issue.py show N [--comments K]                 description and the last K comments (default 3)
   issue.py new TITLE [--milestone M] [--label L]... [--body-file F|-]   body defaults to the Task template
   issue.py take N [--branch B] [--base REF] [--force]   fill Branch and Base (default: this checkout's HEAD),
@@ -120,6 +120,11 @@ def graphql(query, variables) -> Any:
     return r["data"]
 
 
+@functools.lru_cache(maxsize=None)
+def git_ok(*args) -> bool:
+    return subprocess.run(["git", *args], capture_output=True).returncode == 0
+
+
 def git(*args) -> str:
     r = subprocess.run(["git", *args], capture_output=True, text=True)
     if r.returncode != 0:
@@ -153,7 +158,7 @@ def branch_base(desc):
     return (m.group(1).strip(), m.group(2).strip()) if m else ("", "")
 
 
-NEW_BRANCH_RE = re.compile(r"^a branch from \S+$")
+NEW_BRANCH_RE = re.compile(r"^a branch from (\S+)$")
 
 
 def named_branch(branch):
@@ -264,18 +269,27 @@ def branch_holders():
 
 
 def card_blocker(card, holders):
-    """Why the queue may not dispatch the card, or "" when it may. Only one named branch that no other taken issue
-    holds, or exactly "a branch from <ref>" (a new branch), is safe: for an empty Branch `take` would record whatever
-    the checkout is on, and a phrase may name a held branch."""
+    """Why the queue may not dispatch the card, or "" when it may. Safe are an existing branch, or exactly
+    "a branch from <ref>" for a known commit, that no other taken issue holds: its unreviewed work sits there. For an
+    empty Branch `take` would record whatever the checkout is on, and a phrase or a new name hides where work starts."""
+    def held_by(branch):
+        held = holders.get(branch, set()) - {int(card["iid"])}
+        return f"{branch} held by " + ", ".join(f"#{n}" for n in sorted(held)) if held else ""
+
     branch, _ = branch_base(description(card))
     if not branch:
         return "no branch to work on"
-    if NEW_BRANCH_RE.match(branch):
-        return ""
-    if not named_branch(branch):
+    new = NEW_BRANCH_RE.match(branch)
+    if new:
+        ref = new.group(1)
+        if not git_ok("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"):
+            return f"starts from {ref}, which this repo does not know"
+        return held_by(ref)
+    if not named_branch(branch) or not git_ok("check-ref-format", "--branch", branch):
         return "not one branch"
-    held = holders.get(branch, set()) - {int(card["iid"])}
-    return "held by " + ", ".join(f"#{n}" for n in sorted(held)) if held else ""
+    if not git_ok("show-ref", "--verify", "--quiet", f"refs/heads/{branch}"):
+        return f"no branch {branch} here yet: write \"a branch from <ref>\""
+    return held_by(branch)
 
 
 def all_pages(path, params):
@@ -293,7 +307,7 @@ def cmd_next(a):
         die("--count must be 1 or more")
     board, open_list = open_list_ids()
     holders = branch_holders()
-    skip, cards, after, passed = set(a.skip or ()), [], None, 0
+    skip, cards, after, passed = set(a.skip or ()), [], None, []
     while len(cards) < a.count:
         data = graphql(OPEN_LIST_Q, {"p": PROJECT_PATH, "b": board, "l": open_list, "after": after})
         try:
@@ -307,7 +321,7 @@ def cmd_next(a):
                 continue
             blocker = card_blocker(i, holders)
             if a.free and blocker:
-                passed += 1
+                passed.append(f"#{i['iid']} ({blocker})")
                 continue
             cards.append((i, blocker))
         if not page["pageInfo"]["hasNextPage"]:
@@ -321,7 +335,7 @@ def cmd_next(a):
         why = ", or every card is skipped or passed over)" if skip or passed else ")"
         print("next: none (the Open list is empty" + why)
     if passed:
-        print(f"passed over: {passed} card(s) whose branch is held or unclear; `next --count 50` lists them")
+        print("passed over: " + "; ".join(passed))
     for status in STATUS_LABELS:
         for i in all_pages("/issues", {"state": "opened", "labels": status, "order_by": "created_at", "sort": "asc"}):
             ms = i["milestone"]["title"] if i.get("milestone") else None
