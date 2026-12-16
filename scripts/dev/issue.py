@@ -270,65 +270,82 @@ def card_line(iid, title, labels, milestone, desc, note=""):
     return f"#{iid}{labels} {title}{ms}{where}"
 
 
+@functools.lru_cache(maxsize=1)
+def local_branches():
+    """The local branch names, spelled exactly. Asking git whether refs/heads/<x> exists is not enough: on a
+    case-insensitive disk refs/heads/Main finds main, and a short name may be ambiguous with a tag or remote."""
+    out = git("for-each-ref", "--format=%(refname)", "refs/heads/")
+    return frozenset(r.removeprefix("refs/heads/") for r in out.splitlines() if r)
+
+
 def branch_holders():
     """The open issues taken (a Base recorded), as (iid, refs/heads/<branch> or None, base): Base..branch is their
     unreviewed work, and the branch may also carry their uncommitted edits. `take` records only plain names; a
-    Branch that is not plain (edited by hand, or recorded before this rule) gives None, which holds every card."""
+    Branch that is not plain (edited by hand, or recorded before this rule) gives None, which holds every card. A
+    name differing only in case from a local branch is read as that branch."""
+    by_case = {b.casefold(): b for b in local_branches()}
     holders = []
     for i in all_pages("/issues", {"state": "opened", "order_by": "created_at", "sort": "asc"}):
         branch, base = branch_base(description(i))
         if base:
-            holders.append((int(i["iid"]), f"refs/heads/{branch}" if plain(branch) else None, base))
+            ref = None
+            if plain(branch):
+                ref = "refs/heads/" + (branch if branch in local_branches() else by_case.get(branch.casefold(), branch))
+            holders.append((int(i["iid"]), ref, base))
     return holders
 
 
 def takes_over(start, start_ref, ref, base):
-    """Whether work starting at the commit `start` (full ref `start_ref`, "" for a commit id) would build on what an
-    issue taken on `ref` at `base` has not had reviewed: the same branch, or any commit of base..ref among start's
-    ancestors. Asked by content, so no alias (refs/heads/x, HEAD, a commit id) gets round it. An issue whose branch
-    cannot be read holds everything."""
+    """Whether work starting at `start` (a refs/heads/ ref, `start_ref` the same; or a full commit id, `start_ref`
+    "") would build on what an issue taken on `ref` at `base` has not had reviewed: the same branch, or any commit of
+    base..ref among start's ancestors. Asked by content, so a commit id cannot get round it."""
     if ref is None or start_ref == ref:  # card_blocker reports an unreadable holder before asking
         return True
-    tip = ref
-    if not git_test("show-ref", "--verify", "--quiet", tip):
-        return False
-    r = subprocess.run(["git", "merge-base", "--all", start, tip], capture_output=True, text=True)
+    if ref.removeprefix("refs/heads/") not in local_branches():
+        return False  # the branch is gone: no commit of it can be under start
+    r = subprocess.run(["git", "merge-base", "--all", start, ref], capture_output=True, text=True)
     if r.returncode not in (0, 1):
-        die(f"git merge-base --all {start} {tip}: {r.stderr.strip() or f'exit {r.returncode}'}")
+        die(f"git merge-base --all {start} {ref}: {r.stderr.strip() or f'exit {r.returncode}'}")
     # a common ancestor outside base's history is a commit of base..branch that start contains
     return any(not git_test("merge-base", "--is-ancestor", m, base) for m in r.stdout.split())
 
 
+HEX_RE = re.compile(r"^[0-9a-f]{7,40}$")
+
+
 def work_start(branch):
-    """Where a card's work starts, as (an existing branch's refs/heads/ ref, or the ref of "a branch from <ref>",
-    "") or ("", why the Branch line cannot be read). `next` and `take` both ask here."""
+    """Where a card's work starts, as (start, start_ref, "") or ("", "", why the Branch line cannot be read). The
+    start is a local branch spelled exactly (start_ref the same refs/heads/ ref) or, for "a branch from <commit id>",
+    the full commit id (start_ref ""). Nothing else is read: a tag, a remote branch or an ambiguous name could mean
+    another commit than the card's author saw. `next` and `take` both ask here."""
     if not branch:
-        return "", "no branch to work on"
+        return "", "", "no branch to work on"
     new = NEW_BRANCH_RE.match(branch)
     if new:
         start = new.group(1)
-        if not plain(start) or not git_test("rev-parse", "--verify", "--quiet", f"{start}^{{commit}}"):
-            return "", f"starts from {start}, not a branch or commit of this repo"
-        return start, ""
+        if start in local_branches():
+            return f"refs/heads/{start}", f"refs/heads/{start}", ""
+        if HEX_RE.match(start) and git_test("rev-parse", "--verify", "--quiet", f"{start}^{{commit}}"):
+            return git("rev-parse", "--verify", f"{start}^{{commit}}"), "", ""
+        return "", "", f"starts from {start}, not a local branch or commit id of this repo"
     if not plain(branch):
-        return "", "not one plain branch name"
-    if not git_test("show-ref", "--verify", "--quiet", f"refs/heads/{branch}"):
-        return "", f"no branch {branch} here yet: write \"a branch from <ref>\""
-    return f"refs/heads/{branch}", ""
+        return "", "", "not one plain branch name"
+    if branch not in local_branches():
+        return "", "", f"no branch {branch} here yet: write \"a branch from <ref>\""
+    return f"refs/heads/{branch}", f"refs/heads/{branch}", ""
 
 
 def unreadable_holders(holders):
     return ", ".join(f"#{iid}" for iid, ref, _ in holders if ref is None)
 
 
-def held_work(start, holders, me):
+def held_work(start, start_ref, holders, me):
     """Why work starting at `start` may not begin, or "": another taken issue's Branch line cannot be read, or the
     start is that issue's branch or holds a commit of its Base..branch. `next` and `take` both ask here."""
     others = [h for h in holders if h[0] != me]
     unreadable = unreadable_holders(others)
     if unreadable:
         return f"{unreadable} taken on a Branch line that is not one plain branch name: fix it first"
-    start_ref = git("rev-parse", "--symbolic-full-name", start)
     held = [f"#{iid}" for iid, ref, base in others if takes_over(start, start_ref, ref, base)]
     return "would build on the unreviewed work of " + ", ".join(held) if held else ""
 
@@ -337,8 +354,8 @@ def card_blocker(card, holders):
     """Why the queue may not dispatch the card, or "" when it may: an existing branch, or exactly "a branch from <ref>"
     for a known commit, whose start holds no other taken issue's unreviewed work. For an empty Branch `take` would
     record whatever the checkout is on, and a phrase or a new name hides where the work starts."""
-    start, why = work_start(branch_base(description(card))[0])
-    return why or held_work(start, holders, int(card["iid"]))
+    start, start_ref, why = work_start(branch_base(description(card))[0])
+    return why or held_work(start, start_ref, holders, int(card["iid"]))
 
 
 def all_pages(path, params):
@@ -437,7 +454,7 @@ def cmd_take(a):
         if r.returncode != 0:
             die("no branch to record: this checkout's HEAD is detached; check out the task's branch or give --branch")
         branch = r.stdout.strip()
-    if not plain(branch) or not git_test("show-ref", "--verify", "--quiet", f"refs/heads/{branch}"):
+    if not plain(branch) or branch not in local_branches():
         die(f"cannot record the branch {branch!r}: an existing local branch by its short name (letters, digits and "
             ". _ / -, not HEAD or refs/...)")
     if not a.force:
@@ -447,13 +464,13 @@ def cmd_take(a):
         holders = branch_holders()
         why = ""
         if new:
-            start, why = work_start(named)
+            start, start_ref, why = work_start(named)
             if why:
                 die(f"#{a.n} asks for {named}: {why}")
-            if git("rev-parse", "--symbolic-full-name", start) == mine:
+            if start_ref == mine:
                 die(f"#{a.n} asks for {named}: record a new branch of its own, not {branch}")
-            why = held_work(start, holders, a.n)
-        why = why or held_work(mine, holders, a.n)
+            why = held_work(start, start_ref, holders, a.n)
+        why = why or held_work(mine, mine, holders, a.n)
         if why:
             die(f"#{a.n} cannot be taken on {branch}: {why} (one task per branch; --force takes it anyway)")
     base = git("rev-parse", "--short", a.base or "HEAD")
