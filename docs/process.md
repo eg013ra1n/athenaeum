@@ -34,8 +34,9 @@ GitLab issues of `root/athenaeum` on the home GitLab (`http://192.168.31.208:908
 
 ## A task, start to end
 
-1. **Open.** An issue from the template. Its first lines say in plain words what changes for the user; **Done when**
-   lists checks anyone can observe; **Inputs** name the reference sections and the design or plan section to read.
+1. **Open.** An issue from the template. Its title and first lines say in plain words what changes for the user, in
+   Russian, for the owner; everything below them, comments included, is in English. **Done when** lists checks anyone
+   can observe; **Inputs** name the reference sections and the design or plan section to read.
 2. **Take.** A fresh session: "take #N". Read the issue (`issue.py show N`) and what its Inputs name, nothing older:
    no ledgers, no whole plans, no closed issues. From the task's checkout, `issue.py take N` records Branch and Base
    (this HEAD) and moves the issue to `doing`.

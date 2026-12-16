@@ -1,4 +1,4 @@
-<!-- What changes for the user, in two or three plain sentences. Process: docs/process.md -->
+<!-- What changes for the user, in two or three plain sentences, in Russian (title too); the rest in English. Process: docs/process.md -->
 
 
 ## Done when
