@@ -168,10 +168,9 @@ NEW_BRANCH_RE = re.compile(r"^a branch from (\S+)$")
 
 
 def named_branch(branch):
-    """The one branch of this repo an issue names, as its short name (`refs/heads/` dropped), or None: empty, or a
-    phrase."""
-    branch = branch.removeprefix("refs/heads/")
-    return branch if branch and not re.search(r"\s", branch) else None
+    """The one branch of this repo an issue names, by its short name, or None: empty, a phrase, or a name starting
+    with `refs/` (`refs/heads/x` and a branch literally named so would read alike)."""
+    return branch if branch and not re.search(r"\s", branch) and not branch.startswith("refs/") else None
 
 
 def set_state(desc, text):
@@ -267,23 +266,29 @@ def card_line(iid, title, labels, milestone, desc, note=""):
 
 
 def branch_holders():
-    """The open issues taken on a branch (a Base recorded), as (iid, branch, base): Base..branch is their unreviewed
-    work, and the branch itself may also carry their uncommitted edits."""
+    """The open issues taken (a Base recorded), as (iid, full ref of their branch, base): Base..branch is their
+    unreviewed work, and the branch may also carry their uncommitted edits. `take` writes a short name; a Branch
+    written by hand as refs/heads/x is read as that ref, and one that is no ref at all gives None."""
     holders = []
     for i in all_pages("/issues", {"state": "opened", "order_by": "created_at", "sort": "asc"}):
         branch, base = branch_base(description(i))
-        if base and named_branch(branch):
-            holders.append((int(i["iid"]), named_branch(branch), base))
+        if not base:
+            continue
+        ref = None
+        if branch and not re.search(r"\s", branch):
+            ref = branch if branch.startswith("refs/") else f"refs/heads/{branch}"
+        holders.append((int(i["iid"]), ref, base))
     return holders
 
 
-def takes_over(start, start_branch, branch, base):
-    """Whether work starting at the commit `start` would build on what an issue taken on `branch` at `base` has not
-    had reviewed: the same branch, or any commit of base..branch among start's ancestors. Asked by content, so no
-    alias (refs/heads/x, HEAD, a commit id) gets round it."""
-    if start_branch == branch:
+def takes_over(start, start_ref, ref, base):
+    """Whether work starting at the commit `start` (full ref `start_ref`, "" for a commit id) would build on what an
+    issue taken on `ref` at `base` has not had reviewed: the same branch, or any commit of base..ref among start's
+    ancestors. Asked by content, so no alias (refs/heads/x, HEAD, a commit id) gets round it. An issue whose branch
+    cannot be read holds everything."""
+    if ref is None or start_ref == ref:
         return True
-    tip = f"refs/heads/{branch}"
+    tip = ref
     if not git_test("show-ref", "--verify", "--quiet", tip):
         return False
     r = subprocess.run(["git", "merge-base", "--all", start, tip], capture_output=True, text=True)
@@ -312,10 +317,9 @@ def card_blocker(card, holders):
         start = f"refs/heads/{name}"
         if not git_test("show-ref", "--verify", "--quiet", start):
             return f"no branch {name} here yet: write \"a branch from <ref>\""
-    full = git("rev-parse", "--symbolic-full-name", start)
-    start_branch = full.removeprefix("refs/heads/") if full.startswith("refs/heads/") else None
-    held = sorted(iid for iid, b, base in holders
-                  if iid != int(card["iid"]) and takes_over(start, start_branch, b, base))
+    start_ref = git("rev-parse", "--symbolic-full-name", start)
+    held = sorted(iid for iid, ref, base in holders
+                  if iid != int(card["iid"]) and takes_over(start, start_ref, ref, base))
     return "would build on the unreviewed work of " + ", ".join(f"#{n}" for n in held) if held else ""
 
 
@@ -409,10 +413,15 @@ def cmd_take(a):
     if recorded and not a.force:
         die(f"#{a.n} was taken already at Base `{recorded}`: a continuing session keeps Branch and Base "
             "(issue.py status N doing); --force moves them")
-    branch = named_branch(a.branch or git("rev-parse", "--abbrev-ref", "HEAD")) or ""
-    if not branch or branch == "HEAD":
-        die("no branch to record: this checkout's HEAD is detached; check out the task's branch or give --branch")
-    if named_branch(named) and branch != named_branch(named) and not a.force:
+    branch = a.branch
+    if not branch:
+        r = subprocess.run(["git", "symbolic-ref", "--short", "-q", "HEAD"], capture_output=True, text=True)
+        if r.returncode != 0:
+            die("no branch to record: this checkout's HEAD is detached; check out the task's branch or give --branch")
+        branch = r.stdout.strip()
+    if not named_branch(branch):
+        die(f"cannot record the branch {branch!r}: give a branch by its short name, not a phrase or a refs/ path")
+    if named_branch(named) and branch != named and not a.force:
         die(f"#{a.n} names the branch {named}, not {branch}: take it from that branch's checkout, or --force")
     base = git("rev-parse", "--short", a.base or "HEAD")
     line = f"- Branch: `{branch}` · Base: `{base}`"
