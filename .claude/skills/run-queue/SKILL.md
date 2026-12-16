@@ -29,8 +29,9 @@ is this run's task limit; the default is 2, and "до конца" means no limit
 1. `python3 -I scripts/dev/issue.py next --free --count 3`, with `--skip M` for each card this run found blocked.
    It prints the top cards of Open in the board's order that the queue may dispatch, then the issues in `doing`,
    `review` and `waiting-owner`, each with its branch, and its base once taken. `--free` passes over a card that
-   would build on another taken issue's unreviewed work: the card's branch, or the branch its new branch starts
-   from, is that issue's branch or contains a commit of its Base..branch. It also passes over a card whose Branch line is
+   would build on another taken issue's unreviewed work (no `ready` verdict on its branch's tip yet): the card's
+   branch, or the branch its new branch starts from, is that issue's branch or contains a commit of its
+   Base..branch. It also passes over a card whose Branch line is
    empty, not one plain branch name, or a branch that does not exist yet, and every card while a taken issue's
    Branch line is not a plain name. Its `passed over:` line names each with the reason; tell the owner once per run.
 2. Choose, in this order:

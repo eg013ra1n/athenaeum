@@ -64,6 +64,7 @@ INPUTS_RE = section_re("Inputs")
 BRANCH_RE = re.compile(r"^- Branch:.*$", re.M)
 BRANCH_BASE_RE = re.compile(r"^- Branch:[ \t]*`?([^`·\n]*?)`?[ \t]*·[ \t]*Base:[ \t]*`?([^`\s]*)`?[ \t]*$", re.M)
 VERDICT_RE = re.compile(r"verdict:\s*(ready|not ready)", re.I)
+REVIEW_HEAD_RE = re.compile(r"^\*\*Codex · Review\*\* \(`[0-9a-f]+\.\.([0-9a-f]+)`\)")
 
 
 def die(msg: str) -> NoReturn:
@@ -278,11 +279,28 @@ def local_branches():
     return frozenset(r.removeprefix("refs/heads/") for r in out.splitlines() if r)
 
 
+def reviewed(iid, ref):
+    """Whether the issue's last Codex verdict is `ready` and names its branch's tip: then Base..branch is reviewed
+    work, which may already be merged elsewhere, and it holds nothing while it waits for a push or an owed check."""
+    if ref is None or ref.removeprefix("refs/heads/") not in local_branches():
+        return False
+    notes = all_pages(f"/issues/{iid}/notes", {"sort": "desc", "order_by": "created_at"})
+    review = next((n["body"] for n in notes if not n.get("system") and REVIEW_HEAD_RE.match(n["body"] or "")), "")
+    head = REVIEW_HEAD_RE.match(review)
+    verdict = VERDICT_RE.findall(review)
+    if not head or not verdict or verdict[-1].lower() != "ready":
+        return False
+    if not git_test("rev-parse", "--verify", "--quiet", f"{head.group(1)}^{{commit}}"):
+        return False
+    return git("rev-parse", "--verify", f"{head.group(1)}^{{commit}}") == git("rev-parse", "--verify", ref)
+
+
 def branch_holders():
-    """The open issues taken (a Base recorded), as (iid, refs/heads/<branch> or None, base): Base..branch is their
-    unreviewed work, and the branch may also carry their uncommitted edits. `take` records only plain names; a
-    Branch that is not plain (edited by hand, or recorded before this rule) gives None, which holds every card. A
-    name differing only in case from a local branch is read as that branch."""
+    """The open issues whose taken work is not reviewed yet (a Base recorded, and no `ready` verdict on the branch's
+    tip), as (iid, refs/heads/<branch> or None, base): Base..branch is that work, and the branch may also carry their
+    uncommitted edits. `take` records only plain names; a Branch that is not plain (edited by hand, or recorded
+    before this rule) gives None, which holds every card. A name differing only in case from a local branch is read
+    as that branch."""
     by_case = {b.casefold(): b for b in local_branches()}
     holders = []
     for i in all_pages("/issues", {"state": "opened", "order_by": "created_at", "sort": "asc"}):
@@ -291,7 +309,8 @@ def branch_holders():
             ref = None
             if plain(branch):
                 ref = "refs/heads/" + (branch if branch in local_branches() else by_case.get(branch.casefold(), branch))
-            holders.append((int(i["iid"]), ref, base))
+            if not reviewed(int(i["iid"]), ref):
+                holders.append((int(i["iid"]), ref, base))
     return holders
 
 
