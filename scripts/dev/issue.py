@@ -9,8 +9,8 @@
   issue.py show N [--comments K]                 description and the last K comments (default 3)
   issue.py new TITLE [--milestone M] [--label L]... [--body-file F|-]   body defaults to the Task template
   issue.py take N [--branch B] [--base REF] [--force]   fill Branch and Base (default: this checkout's HEAD),
-                                                 status doing; refuses, unless --force, an issue whose Base is set
-                                                 or that names another branch than the one being recorded
+                                                 status doing; refuses, unless --force, an issue whose Base is set,
+                                                 one naming another branch, and work on another taken issue's branch
   issue.py comment N [--body-file F|-]           default: stdin
   issue.py state N TEXT                          replace the description's "## State" section
   issue.py status N queue|doing|review|waiting-owner|done
@@ -299,31 +299,46 @@ def takes_over(start, start_ref, ref, base):
     return any(not git_test("merge-base", "--is-ancestor", m, base) for m in r.stdout.split())
 
 
-def card_blocker(card, holders):
-    """Why the queue may not dispatch the card, or "" when it may: an existing branch, or exactly "a branch from <ref>"
-    for a known commit, whose start holds no other taken issue's unreviewed work. For an empty Branch `take` would
-    record whatever the checkout is on, and a phrase or a new name hides where the work starts."""
-    branch, _ = branch_base(description(card))
+def work_start(branch):
+    """Where a card's work starts, as (an existing branch's refs/heads/ ref, or the ref of "a branch from <ref>",
+    "") or ("", why the Branch line cannot be read). `next` and `take` both ask here."""
     if not branch:
-        return "no branch to work on"
+        return "", "no branch to work on"
     new = NEW_BRANCH_RE.match(branch)
     if new:
         start = new.group(1)
         if not plain(start) or not git_test("rev-parse", "--verify", "--quiet", f"{start}^{{commit}}"):
-            return f"starts from {start}, not a branch or commit of this repo"
-    else:
-        if not plain(branch):
-            return "not one plain branch name"
-        start = f"refs/heads/{branch}"
-        if not git_test("show-ref", "--verify", "--quiet", start):
-            return f"no branch {branch} here yet: write \"a branch from <ref>\""
-    others = [(iid, ref, base) for iid, ref, base in holders if iid != int(card["iid"])]
-    unreadable = [f"#{iid}" for iid, ref, _ in others if ref is None]
+            return "", f"starts from {start}, not a branch or commit of this repo"
+        return start, ""
+    if not plain(branch):
+        return "", "not one plain branch name"
+    if not git_test("show-ref", "--verify", "--quiet", f"refs/heads/{branch}"):
+        return "", f"no branch {branch} here yet: write \"a branch from <ref>\""
+    return f"refs/heads/{branch}", ""
+
+
+def unreadable_holders(holders):
+    return ", ".join(f"#{iid}" for iid, ref, _ in holders if ref is None)
+
+
+def held_work(start, holders, me):
+    """Why work starting at `start` may not begin, or "": another taken issue's Branch line cannot be read, or the
+    start is that issue's branch or holds a commit of its Base..branch. `next` and `take` both ask here."""
+    others = [h for h in holders if h[0] != me]
+    unreadable = unreadable_holders(others)
     if unreadable:
-        return f"{', '.join(unreadable)} taken on a Branch line that is not one plain branch name: fix it first"
+        return f"{unreadable} taken on a Branch line that is not one plain branch name: fix it first"
     start_ref = git("rev-parse", "--symbolic-full-name", start)
     held = [f"#{iid}" for iid, ref, base in others if takes_over(start, start_ref, ref, base)]
     return "would build on the unreviewed work of " + ", ".join(held) if held else ""
+
+
+def card_blocker(card, holders):
+    """Why the queue may not dispatch the card, or "" when it may: an existing branch, or exactly "a branch from <ref>"
+    for a known commit, whose start holds no other taken issue's unreviewed work. For an empty Branch `take` would
+    record whatever the checkout is on, and a phrase or a new name hides where the work starts."""
+    start, why = work_start(branch_base(description(card))[0])
+    return why or held_work(start, holders, int(card["iid"]))
 
 
 def all_pages(path, params):
@@ -422,15 +437,25 @@ def cmd_take(a):
         if r.returncode != 0:
             die("no branch to record: this checkout's HEAD is detached; check out the task's branch or give --branch")
         branch = r.stdout.strip()
-    if not plain(branch):
-        die(f"cannot record the branch {branch!r}: a short name of letters, digits and . _ / -, not HEAD or refs/...")
-    new = NEW_BRANCH_RE.match(named)
-    if new:
-        taken = {ref for iid, ref, _ in branch_holders() if iid != a.n}
-        if branch == new.group(1) or f"refs/heads/{branch}" in taken:
-            die(f"#{a.n} asks for {named}: record a new branch of its own, not {branch}")
-    elif named and branch != named and not a.force:
-        die(f"#{a.n} names the branch {named!r}, not {branch}: take it from that branch's checkout, or --force")
+    if not plain(branch) or not git_test("show-ref", "--verify", "--quiet", f"refs/heads/{branch}"):
+        die(f"cannot record the branch {branch!r}: an existing local branch by its short name (letters, digits and "
+            ". _ / -, not HEAD or refs/...)")
+    if not a.force:
+        mine, new = f"refs/heads/{branch}", NEW_BRANCH_RE.match(named)
+        if named and not new and branch != named:
+            die(f"#{a.n} names the branch {named!r}, not {branch}: take it from that branch's checkout, or --force")
+        holders = branch_holders()
+        why = ""
+        if new:
+            start, why = work_start(named)
+            if why:
+                die(f"#{a.n} asks for {named}: {why}")
+            if git("rev-parse", "--symbolic-full-name", start) == mine:
+                die(f"#{a.n} asks for {named}: record a new branch of its own, not {branch}")
+            why = held_work(start, holders, a.n)
+        why = why or held_work(mine, holders, a.n)
+        if why:
+            die(f"#{a.n} cannot be taken on {branch}: {why} (one task per branch; --force takes it anyway)")
     base = git("rev-parse", "--short", a.base or "HEAD")
     line = f"- Branch: `{branch}` · Base: `{base}`"
     desc = description(issue)

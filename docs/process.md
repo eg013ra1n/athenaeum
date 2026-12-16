@@ -93,9 +93,9 @@ agent, then goes on to the next card. The skill `run-queue` holds the loop and t
   commit of its Base..branch. The controller takes only cards whose Branch line names an existing branch, or reads
   "a branch from <ref>"; it passes over the rest and tells the owner which. A branch is read only as a plain short
   name (letters, digits and `. _ / -`, not `HEAD`, not under `refs/`): a taken issue whose Branch line is anything
-  else holds every card until it is fixed. A continuing session keeps the issue's Branch and Base: `issue.py take`
-  refuses an issue already taken, one taken from another branch than it names, and for "a branch from <ref>" the
-  ref itself or a branch another taken issue holds.
+  else holds every card until it is fixed. `issue.py take` applies the same rule to a session the owner starts,
+  unless `--force`. It also refuses an issue already taken, since a continuing session keeps its Branch and Base,
+  one taken from another branch than it names, and for "a branch from <ref>" the ref itself.
 - **It stops** at the task limit and when Open has no card it may take. It also stops when an issue it did not
   start is in `doing` or `review` (another session is working), on a task agent's failure or a usage limit, and
   on the owner's word.
