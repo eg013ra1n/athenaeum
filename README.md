@@ -197,8 +197,15 @@ athenaeum/
   (`docs/stacking/README.md`, `docs/transfers/README.md`,
   `docs/export/README.md`, `docs/masters/README.md`, `docs/catalog/README.md`,
   …) and hold the details, the design rulings and the acceptance history.
-  Design specs, plans and research notes are in `docs/superpowers/`.
-  [`CONTRIBUTING.md`](./CONTRIBUTING.md) covers the pull-request process.
+  A design for new work is a short dated file in [`docs/design/`](./docs/design/);
+  the earlier specs, plans and research notes are kept as an archive in
+  `docs/superpowers/`. [`CONTRIBUTING.md`](./CONTRIBUTING.md) covers the
+  pull-request process.
+- **Issues**: bug reports and feature requests go to
+  [GitHub Issues](https://github.com/eg013ra1n/athenaeum/issues). The
+  maintainers track their own tasks in an internal issue tracker;
+  [`docs/process.md`](./docs/process.md) describes how a task goes from an
+  issue to a merged change.
 
 ## Architecture
 

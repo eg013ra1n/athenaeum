@@ -90,7 +90,8 @@ Commit messages follow Conventional Commits — `feat:`, `fix:`, `docs:`,
 | `rustafits/` | Submodule — FITS/XISF image rendering |
 | `solvemyastro/` | Submodule — plate solver |
 | `src/` | React/TypeScript frontend |
-| `docs/superpowers/specs/` | Design documents for the larger subsystems |
+| `docs/design/` | Designs for new work, one short dated file per design |
+| `docs/superpowers/` | Archive of the earlier specs, plans and research notes |
 
 `CLAUDE.md` at the repository root holds the rules, the workspace map and a
 "Docs map" pointing at the per-subsystem references under `docs/` (stacking,
@@ -98,6 +99,15 @@ transfers, export, masters, archive, catalog, …). Those references are written
 as guidance for an agent working in the repository, but together they are the
 most complete description of how the system fits together and are worth reading
 before a substantial change.
+
+## Issues
+
+Bug reports and feature requests go to
+[GitHub Issues](https://github.com/eg013ra1n/athenaeum/issues). For a
+feature-size change, open an issue before writing the code, so the approach can
+be agreed first. The maintainers track their own tasks in an internal issue
+tracker; [`docs/process.md`](docs/process.md) describes how a task goes from an
+issue to a merged change.
 
 ## Reporting bugs
 

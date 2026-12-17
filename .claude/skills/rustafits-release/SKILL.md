@@ -1,3 +1,8 @@
+---
+name: rustafits-release
+description: Cut a rustafits release (the FITS/XISF rendering submodule at rustafits/, its own repo github.com/eg013ra1n/rustafits) and bump it in Athenaeum — version bump, tag, the CI workflows (GitHub release, crates.io, Homebrew, AUR), the manual macOS binaries, then the submodule pointer. Use when the owner says "release rustafits", "bump rustafits", or a rustafits change must ship.
+---
+
 # Rustafits Release
 
 How to cut a new rustafits release. rustafits lives as a git submodule at `athenaeum/rustafits/` and has its own GitHub repo at `github.com/eg013ra1n/rustafits`. Releases are driven by pushing a `vX.Y.Z` tag to that repo — most distribution steps are automated by CI, but macOS binaries are manual and publish-to-crates.io has `continue-on-error: true` so it must be verified.
