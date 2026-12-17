@@ -12,9 +12,11 @@ where every task stands. Read this before taking a task. `CLAUDE.md` holds the c
 | Owner | Goals, the order of the queue, decisions, pushes to `main` and GitHub, releases, server changes |
 | Claude Code | Author by default: takes a task, runs it to the end, dispatches subagents (skill `lean-execution`); the queue controller hands it the next card (below) |
 | Codex | Independent reviewer, called by command (below); author of a task that touches no shared code (CI, tooling) when the owner assigns it |
+| Fable | A judge where judgment is asked, called as a fresh agent (Fable's reviews, below): a job's whole branch before it merges, an acceptance task's evidence, three `not ready` in a row or a disputed finding, every plan |
 
-Every task has one author and one reviewer, never the same agent. The dev Mac (16 GB) runs one implementer at a time,
-so two authors work in parallel only on tasks that share no file.
+Every task has one author and one reviewer, never the same agent. Fable's reviews come on top of that in four cases
+and never make Fable a second reviewer of every task. The dev Mac (16 GB) runs one implementer at a time, so two
+authors work in parallel only on tasks that share no file.
 
 ## The tracker
 
@@ -46,7 +48,9 @@ GitLab issues of `root/athenaeum` on the home GitLab (`http://192.168.31.208:908
 4. **Review.** `issue.py status N review`, then `issue.py review N --base <Base>` from the task's checkout. It gives
    Codex the commit range, Done when and Inputs, posts the verdict as a comment and prints it; read only the verdict.
    A blocking finding gets a fix commit, and the next review checks the fix and what it touches, not the whole task
-   again. Review may run while the slow checks run.
+   again. Review may run while the slow checks run. Fable also judges in four cases (Fable's reviews, below): a
+   job's whole branch before it merges, an acceptance task before it closes, three `not ready` in a row or a disputed
+   finding, and every plan.
 5. **Close.** A task is done when its reviewed commit is on the branch the issue names and its checks passed: post
    the closing comment, then `issue.py status N done`. A push to `main` or GitHub is its own step on the owner's
    word: a job's milestone ends with a "Merge and push" issue that waits in `waiting-owner`; a lone task waits there
@@ -58,6 +62,25 @@ GitLab issues of `root/athenaeum` on the home GitLab (`http://192.168.31.208:908
    controller (below).
 6. **Blocked on the owner.** `issue.py status N waiting-owner`, the question as a comment with the recommended answer
    first, and in the chat a push notification and the question itself.
+
+### Fable's reviews
+
+Fable judges where the question is one of judgment rather than a hunt for bugs. The session that needs it (the task
+session, or whoever wrote the plan) dispatches a fresh agent with the Agent tool's `model: "fable"` and a brief of one
+page at most: the inputs (commit range, spec and plan sections, evidence paths), what to judge, and a return of at
+most 80 lines: the verdict, then numbered findings, each marked blocking or not, with the file or path it rests on.
+The session posts the verdict and the findings on the issue as a `**Fable · Review**` comment (30 lines at most, as
+a review verdict) and acts on them as the table says.
+
+| Case | Fable reads and judges | Then |
+| ---- | ---- | ---- |
+| **A job's whole branch**, before it merges into `main` (the job's "Merge and push" task, before it asks the owner) | The branch's whole diff against `main`, beside the job's spec and plan, for what per-task reviews cannot see: seams between tasks, a rule kept in one task and broken in another, docs against code | Each finding is fixed, or answered on the issue, before the owner's merge gate |
+| **An acceptance task** (Приёмка), before it closes | The evidence: bars fixed before the run, pooled rows rather than selected ones, the outlier frames looked at, the conclusion following from the numbers | A finding it calls blocking reopens the work |
+| **A judge**: three `not ready` in a row from Codex on one task, or the author disputes a Codex finding | The open findings, the diff they rest on and the author's answers; one ruling per finding | Its ruling is the one acted on: a finding it upholds gets a fix and the next Codex review; one it drops is answered on the issue with the ruling and no longer holds the close |
+| **Every plan**, before the owner sees it (owner, 2026-11-01) | The plan and its inputs | Its findings are folded into the plan, or answered, before the owner reads it |
+
+Fable is never a second reviewer of every task: the weekly limit, and Codex, another model family, catches what
+Claude authors miss.
 
 ### The issue's text
 
