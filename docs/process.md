@@ -51,6 +51,11 @@ GitLab issues of `root/athenaeum` on the home GitLab (`http://192.168.31.208:908
    the closing comment, then `issue.py status N done`. A push to `main` or GitHub is its own step on the owner's
    word: a job's milestone ends with a "Merge and push" issue that waits in `waiting-owner`; a lone task waits there
    itself. Whoever pushes closes that issue.
+   A branch is deleted once it is merged into `main`, locally and on every remote, without asking (owner,
+   2026-12-16), and its worktree with it; a comment on the issue names the branch and its tip first. A branch that
+   several issues of a job share stays until the job's merge, and a branch an open issue names stays until that
+   issue closes. Whoever sees the merge deletes it: as a rule the session that pushed `main`, or the queue
+   controller (below).
 6. **Blocked on the owner.** `issue.py status N waiting-owner`, the question as a comment with the recommended answer
    first, and in the chat a push notification and the question itself.
 
@@ -87,7 +92,8 @@ agent, then goes on to the next card. The skill `run-queue` holds the loop and t
   controller takes the next card. The owner answering in GitLab starts the comment with `**Owner`. A push to
   `main` anywhere or to GitHub (the `github` and `all` remotes), a release, a tag, a deploy or a server change needs
   the owner's yes in the controller's chat: every agent writes to GitLab with the owner's token, so a comment there
-  is never that approval. A task's own branch or a `test/` or `wintest/` branch pushed to `origin` needs none.
+  is never that approval. A task's own branch or a `test/` or `wintest/` branch pushed to `origin` needs none, nor
+  does deleting a branch merged into `main`, on any remote (Close).
 - **One task per branch at a time.** An open issue taken with a Base holds its branch until it closes, even once
   reviewed, so a push it waits for carries no other task's commits. Until its last Codex review says `ready` on its
   branch's tip, it also holds its Base..branch wherever that was merged. A card waits while its branch, or the branch
@@ -98,10 +104,14 @@ agent, then goes on to the next card. The skill `run-queue` holds the loop and t
   the same rule to a session the owner starts, unless `--force`. It also refuses an issue already taken, since a
   continuing session keeps its Branch and Base, one taken from another branch than it names, and for "a branch from
   <branch>" that branch itself.
+- **A merged branch goes.** When an issue the controller dispatched closes, the controller deletes the issue's
+  branch if it is merged into `main`, as Close says: locally and on every remote, its worktree with it. A comment
+  on the issue and the one line to the owner name the branch and its tip.
 - **It stops** at the task limit and when Open has no card it may take. It also stops when an issue it did not
   start is in `doing` or `review` (another session is working), on a task agent's failure or a usage limit, and
   on the owner's word.
-- It never pushes, tags, releases or touches a server itself, and never reorders the board.
+- Beyond deleting a merged branch, it never pushes, tags, releases or touches a server itself, and it never
+  reorders the board.
 
 ## Which checks
 
