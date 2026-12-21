@@ -367,10 +367,10 @@ pub fn auto_generate_frame_sets(
         return Ok((Vec::new(), excluded));
     }
 
-    // Create a map for quick frame lookup
+    // Keyed by frame id, as cluster members are; the id of the pair is the file's
     let frames_map: HashMap<i64, &Frame> = frames_with_ids
         .iter()
-        .map(|(id, frame)| (*id, frame))
+        .filter_map(|(_, frame)| Some((frame.id?, frame)))
         .collect();
 
     // Perform clustering
@@ -432,6 +432,28 @@ mod tests {
             uuid: None,
             updated_at: None,
         }
+    }
+
+    /// A catalog hands out file and frame ids from two counters, which drift apart: the pairs carry FILE ids, a
+    /// cluster's members are FRAME ids.
+    #[test]
+    fn a_cluster_is_named_by_its_own_frames_when_file_and_frame_ids_differ() {
+        // Frame 1 is file 2, frame 2 is file 3, and so on: an id read as the other kind names the neighbour.
+        let of = |id: i64, ra: f64, object: &str, exptime: f64| {
+            let mut frame = make_test_frame(id, ra, 20.0, Some(object));
+            frame.file_id = id + 1;
+            frame.exptime = Some(exptime);
+            (frame.file_id, frame)
+        };
+        let frames = vec![of(1, 10.0, "M31", 60.0), of(2, 80.0, "M42", 120.0), of(3, 150.0, "M81", 300.0)];
+
+        let (clusters, excluded) = auto_generate_frame_sets(frames, 1.0).unwrap();
+
+        assert!(excluded.is_empty());
+        let mut got: Vec<(i64, Option<&str>, Option<f64>)> =
+            clusters.iter().map(|c| (c.member_frame_ids[0], c.name.as_deref(), c.total_exp_time)).collect();
+        got.sort_by_key(|c| c.0);
+        assert_eq!(got, [(1, Some("M31"), Some(60.0)), (2, Some("M42"), Some(120.0)), (3, Some("M81"), Some(300.0))]);
     }
 
     #[test]
