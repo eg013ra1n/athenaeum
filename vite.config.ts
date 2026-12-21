@@ -39,7 +39,7 @@ export default defineConfig(async () => ({
       : undefined,
     watch: {
       // 3. tell Vite to ignore watching Rust crates
-      ignored: ["**/crates/**", "**/target/**"],
+      ignored: ["**/crates/**", "**/target/**", "**/target-agent/**"],
     },
   },
 }));
