@@ -54,7 +54,7 @@ export function Checkbox({ checked, onChange, label, description, disabled, size
       <span
         data-testid="cb-box"
         aria-hidden
-        className={`relative ${boxMargin} inline-block h-[13px] w-[13px] shrink-0 rounded-[3px] border border-border bg-surface peer-checked:border-accent peer-checked:bg-accent ${mixed ? 'border-accent bg-accent' : ''} peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-accent`}
+        className={`relative ${boxMargin} inline-block h-[13px] w-[13px] shrink-0 rounded-[3px] border ${mixed ? 'border-accent bg-accent' : 'border-border bg-surface'} peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-accent`}
       >
         {checked && (
           <svg width="9" height="9" viewBox="0 0 9 9" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-surface">

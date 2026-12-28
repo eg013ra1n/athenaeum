@@ -43,6 +43,14 @@ describe('Checkbox', () => {
     expect(screen.getByText('Checks daily in the background.')).toBeInTheDocument();
   });
 
+  // Two backgrounds at once leave the choice to the stylesheet's order, which drew the dash in the box's own colour.
+  it('fills the box when some are ticked, with one background only', () => {
+    render(<Checkbox checked={false} indeterminate onChange={() => {}} ariaLabel="Some" />);
+    const box = screen.getByTestId('cb-box');
+    expect(box.className.split(' ').filter((c) => /^(bg|border)-(accent|surface|border)$/.test(c))).toEqual(['border-accent', 'bg-accent']);
+    expect(box.querySelector('svg')).not.toBeNull();
+  });
+
   it('disables the input and dims the label when disabled', () => {
     render(<Checkbox checked={false} onChange={() => {}} label="Auto check" disabled />);
     const input = screen.getByRole('checkbox', { name: 'Auto check' });
