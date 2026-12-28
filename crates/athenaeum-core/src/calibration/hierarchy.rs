@@ -610,6 +610,7 @@ pub fn build_complete_hierarchy(
                 calibration_set_id: best_flat_calib.set_id,
                 calibration_type: match best_flat_calib.imagetyp {
                     ImageType::Dark => "Dark".to_string(),
+                    ImageType::DarkFlat => "DarkFlat".to_string(),
                     ImageType::Bias => "Bias".to_string(),
                     _ => "Unknown".to_string(),
                 },
@@ -631,6 +632,7 @@ pub fn build_complete_hierarchy(
                             "{} for Flat is {} days old",
                             match best_flat_calib.imagetyp {
                                 ImageType::Dark => "Dark",
+                                ImageType::DarkFlat => "Dark flat",
                                 ImageType::Bias => "Bias",
                                 _ => "Calibration",
                             },
@@ -638,6 +640,7 @@ pub fn build_complete_hierarchy(
                         ),
                         calibration_type: match best_flat_calib.imagetyp {
                             ImageType::Dark => "Dark".to_string(),
+                            ImageType::DarkFlat => "DarkFlat".to_string(),
                             ImageType::Bias => "Bias".to_string(),
                             _ => "Unknown".to_string(),
                         },
@@ -660,6 +663,7 @@ pub fn build_complete_hierarchy(
                             "{} for Flat temperature differs by {:.1}°C",
                             match best_flat_calib.imagetyp {
                                 ImageType::Dark => "Dark",
+                                ImageType::DarkFlat => "Dark flat",
                                 ImageType::Bias => "Bias",
                                 _ => "Calibration",
                             },
@@ -667,6 +671,7 @@ pub fn build_complete_hierarchy(
                         ),
                         calibration_type: match best_flat_calib.imagetyp {
                             ImageType::Dark => "Dark".to_string(),
+                            ImageType::DarkFlat => "DarkFlat".to_string(),
                             ImageType::Bias => "Bias".to_string(),
                             _ => "Unknown".to_string(),
                         },
@@ -1812,6 +1817,27 @@ mod geometry_tests {
         let h = hierarchy_for(&conn, 1);
         assert_eq!(h.dark_sets.len(), 1, "{:?}", h.missing_calibration);
         assert_eq!(members(&conn, h.dark_sets[0].set.id.unwrap()), vec![40, 41]);
+    }
+
+    /// A raw flat's dark flat comes first in the fallback chain. The link table
+    /// takes only its four types: any other label fails the whole frame set.
+    #[test]
+    fn a_dark_flat_is_linked_to_the_flat_as_a_dark_flat() {
+        let conn = db();
+        raw_frame(&conn, 1, "Light", "2025-09-26T00:00:00+00:00", FULL, None);
+        raw_frame(&conn, 10, "Flat", "2025-09-25T22:00:00+00:00", FULL, None);
+        set_with_member(&conn, 5, "DarkFlat", 20, FULL);
+        conn.execute(
+            "UPDATE calibration_set SET instrume = 'ASI6200MM', exptime = 2.0, gain = 100.0, offset = 30.0,
+                    binning = '1x1', ccd_temp = -10.0, temp_min = -10.0, temp_max = -10.0",
+            [],
+        )
+        .unwrap();
+
+        let h = hierarchy_for(&conn, 1);
+        store_calibration_hierarchy(&conn, &h).unwrap();
+        let flat_set = h.flat_sets[0].set.id.unwrap();
+        assert_eq!(links_of(&conn, "calibration_set", flat_set), vec![("DarkFlat".to_string(), 5, false)]);
     }
 
     /// Review I-2 on the on-demand path: the newest dark group is the light's

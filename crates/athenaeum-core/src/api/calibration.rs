@@ -193,7 +193,7 @@ pub fn find_calibration_for_frame_set(
         time_cluster_minutes,
         temp_weight,
     )
-    .map_err(|e| ApiError::Internal(format!("Failed to process frame set: {}", e)))?;
+    .map_err(|e| ApiError::Internal(format!("Failed to process frame set: {e:#}")))?;
 
     tracing::info!(
         frame_set_id,
