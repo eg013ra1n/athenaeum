@@ -37,13 +37,14 @@ pub fn parse_ra_sexagesimal(ra_str: &str) -> Result<f64> {
     if minutes < 0.0 || minutes >= 60.0 {
         return Err(anyhow!("RA minutes out of range [0, 60): {}", minutes));
     }
-    if seconds < 0.0 || seconds >= 60.0 {
-        return Err(anyhow!("RA seconds out of range [0, 60): {}", seconds));
+    if seconds < 0.0 || seconds > 60.0 {
+        return Err(anyhow!("RA seconds out of range [0, 60]: {}", seconds));
     }
+    let (minutes, seconds) = carry_60(minutes, seconds);
 
     // Convert to degrees (15 degrees per hour)
     let degrees = (hours + minutes / 60.0 + seconds / 3600.0) * 15.0;
-    Ok(degrees)
+    Ok(if degrees == 360.0 { 0.0 } else { degrees })
 }
 
 /// Parse Declination from sexagesimal string to decimal degrees
@@ -91,13 +92,30 @@ pub fn parse_dec_sexagesimal(dec_str: &str) -> Result<f64> {
     if minutes < 0.0 || minutes >= 60.0 {
         return Err(anyhow!("Dec arcminutes out of range [0, 60): {}", minutes));
     }
-    if seconds < 0.0 || seconds >= 60.0 {
-        return Err(anyhow!("Dec arcseconds out of range [0, 60): {}", seconds));
+    if seconds < 0.0 || seconds > 60.0 {
+        return Err(anyhow!("Dec arcseconds out of range [0, 60]: {}", seconds));
     }
+    let (minutes, seconds) = carry_60(minutes, seconds);
 
     // Convert to decimal degrees
     let decimal = degrees + minutes / 60.0 + seconds / 3600.0;
     Ok(sign * decimal)
+}
+
+/// Seconds of 60.0 are the next minute: earlier versions wrote them into catalog rows, as some programs do into headers.
+fn carry_60(minutes: f64, seconds: f64) -> (f64, f64) {
+    if seconds == 60.0 { (minutes + 1.0, 0.0) } else { (minutes, seconds) }
+}
+
+/// Hours or degrees, minutes and seconds as they are printed, with one decimal: seconds that round to 60.0 go up.
+fn carry_printed(whole: f64, minutes: f64, seconds: f64) -> (f64, f64, f64) {
+    if format!("{seconds:.1}") != "60.0" {
+        (whole, minutes, seconds)
+    } else if minutes < 59.0 {
+        (whole, minutes + 1.0, 0.0)
+    } else {
+        (whole + 1.0, 0.0, 0.0)
+    }
 }
 
 /// Format decimal degrees RA to sexagesimal string (HH:MM:SS.s)
@@ -107,6 +125,10 @@ pub fn format_ra_sexagesimal(degrees: f64) -> String {
     let minutes = (hours - h) * 60.0;
     let m = minutes.floor();
     let seconds = (minutes - m) * 60.0;
+    let (h, m, seconds) = match carry_printed(h, m, seconds) {
+        (up, m, s) if up == 24.0 && h < 24.0 => (0.0, m, s),
+        carried => carried,
+    };
 
     format!("{:02.0}:{:02.0}:{:04.1}", h, m, seconds)
 }
@@ -119,6 +141,7 @@ pub fn format_dec_sexagesimal(degrees: f64) -> String {
     let minutes = (abs_degrees - d) * 60.0;
     let m = minutes.floor();
     let seconds = (minutes - m) * 60.0;
+    let (d, m, seconds) = carry_printed(d, m, seconds);
 
     format!("{}{:02.0}:{:02.0}:{:04.1}", sign, d, m, seconds)
 }
@@ -262,6 +285,64 @@ mod tests {
         let formatted = format_ra_sexagesimal(ra_deg);
         let parsed = parse_ra_sexagesimal(&formatted).unwrap();
         assert!((parsed - ra_deg).abs() < 0.01); // Within 0.01 degrees
+    }
+
+    #[test]
+    fn seconds_that_round_to_60_carry() {
+        // 59.96 seconds, as degrees
+        let ra = |h: f64, m: f64| (h + m / 60.0 + 59.96 / 3600.0) * 15.0;
+        assert_eq!(format_ra_sexagesimal(ra(3.0, 46.0)), "03:47:00.0");
+        assert_eq!(format_ra_sexagesimal(ra(3.0, 59.0)), "04:00:00.0");
+        assert_eq!(format_ra_sexagesimal(ra(23.0, 59.0)), "00:00:00.0");
+        let dec = |d: f64, m: f64| d + m / 60.0 + 59.96 / 3600.0;
+        assert_eq!(format_dec_sexagesimal(dec(24.0, 6.0)), "+24:07:00.0");
+        assert_eq!(format_dec_sexagesimal(-dec(24.0, 59.0)), "-25:00:00.0");
+        assert_eq!(format_dec_sexagesimal(dec(89.0, 59.0)), "+90:00:00.0");
+        assert_eq!(format_dec_sexagesimal(-dec(89.0, 59.0)), "-90:00:00.0");
+    }
+
+    /// Every other value prints as it always did: rows hold these strings.
+    #[test]
+    fn values_that_do_not_round_to_60_print_as_before() {
+        let before = |x: f64| {
+            let whole = x.floor();
+            let minutes = (x - whole) * 60.0;
+            format!("{:02.0}:{:02.0}:{:04.1}", whole, minutes.floor(), (minutes - minutes.floor()) * 60.0)
+        };
+        let mut carried = 0;
+        for i in 0..200_000 {
+            let ra = i as f64 * 0.001_799_37;
+            let dec = i as f64 * 0.000_449_93;
+            let (old_ra, old_dec) = (before(ra / 15.0), before(dec));
+            let (new_ra, new_dec) = (format_ra_sexagesimal(ra), format_dec_sexagesimal(-dec));
+            if old_ra.ends_with("60.0") || old_dec.ends_with("60.0") {
+                carried += 1;
+            }
+            assert!(new_ra == old_ra || old_ra.ends_with("60.0"), "{ra}: {old_ra} {new_ra}");
+            let sign = if dec > 0.0 { "-" } else { "+" };
+            assert!(new_dec == format!("{sign}{old_dec}") || old_dec.ends_with("60.0"), "{dec}: {old_dec} {new_dec}");
+            let far = |a: f64, b: f64| (a - b).abs().min(360.0 - (a - b).abs()) > 0.05 / 240.0 + 1e-9;
+            assert!(!far(parse_ra_sexagesimal(&new_ra).unwrap(), ra), "{ra}: {new_ra}");
+            assert!(!far(parse_dec_sexagesimal(&new_dec).unwrap(), -dec), "{dec}: {new_dec}");
+        }
+        assert!(carried > 0);
+    }
+
+    /// Catalog rows and headers written before the carry hold these.
+    #[test]
+    fn sixty_seconds_are_read_as_the_carry() {
+        assert_eq!(parse_ra_sexagesimal("03:46:60.0").unwrap(), parse_ra_sexagesimal("03:47:00.0").unwrap());
+        assert_eq!(parse_ra_sexagesimal("03 59 60").unwrap(), 60.0);
+        assert_eq!(parse_ra_sexagesimal("23:59:60.0").unwrap(), 0.0);
+        assert_eq!(parse_dec_sexagesimal("+24:06:60.0").unwrap(), parse_dec_sexagesimal("+24:07:00.0").unwrap());
+        assert_eq!(parse_dec_sexagesimal("-24:59:60.0").unwrap(), -25.0);
+        assert_eq!(parse_dec_sexagesimal("-89:59:60.0").unwrap(), -90.0);
+        for wrong in ["03:46:60.1", "03:60:00.0", "24:00:00.0", "03:46:-1"] {
+            assert!(parse_ra_sexagesimal(wrong).is_err(), "{wrong}");
+        }
+        for wrong in ["+24:06:60.1", "+24:60:00.0", "+91:00:00.0"] {
+            assert!(parse_dec_sexagesimal(wrong).is_err(), "{wrong}");
+        }
     }
 
     #[test]
