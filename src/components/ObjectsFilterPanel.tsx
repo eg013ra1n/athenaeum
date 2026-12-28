@@ -165,29 +165,34 @@ export function ObjectsFilterPanel({ filters, onChange, isOpen }: ObjectsFilterP
 }
 
 // Coordinate parsing utilities
+
+// The whole text must be one number: parseFloat alone reads "03:47:24" as 3.
+const DECIMAL_DEGREES = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?\s*(?:°|deg|d)?$/i;
+
 export function parseRa(input: string): number | null {
   const trimmed = input.trim();
   if (!trimmed) return null;
 
   // Try decimal degrees first
-  const decimal = parseFloat(trimmed);
+  const decimal = DECIMAL_DEGREES.test(trimmed) ? parseFloat(trimmed) : NaN;
   if (!isNaN(decimal) && decimal >= 0 && decimal <= 360) {
     return decimal;
   }
 
   // Try HMS format: "12:30:45" or "12 30 45" or "12h30m45s"
-  const hmsMatch = trimmed.match(/(\d+)[h:\s]+(\d+)[m:\s]+(\d+(?:\.\d+)?)/i);
+  const hmsMatch = trimmed.match(/^(?:ra|α)?[:=\s]*(\d+)[h:\s]+(\d+)[m:\s]+(\d+(?:\.\d+)?)\s*s?$/i);
   if (hmsMatch) {
     const h = parseFloat(hmsMatch[1]);
     const m = parseFloat(hmsMatch[2]);
     const s = parseFloat(hmsMatch[3]);
-    if (h >= 0 && h < 24 && m >= 0 && m < 60 && s >= 0 && s < 60) {
+    // The catalog's formatter can round seconds up to 60.0: the next minute
+    if (h >= 0 && h < 24 && m >= 0 && m < 60 && s >= 0 && s <= 60) {
       return (h + m / 60 + s / 3600) * 15; // Convert hours to degrees
     }
   }
 
   // Try simpler HMS format: "12:30" (no seconds)
-  const hmMatch = trimmed.match(/^(\d+)[h:\s]+(\d+(?:\.\d+)?)$/i);
+  const hmMatch = trimmed.match(/^(\d+)[h:\s]+(\d+(?:\.\d+)?)\s*m?$/i);
   if (hmMatch) {
     const h = parseFloat(hmMatch[1]);
     const m = parseFloat(hmMatch[2]);
@@ -204,30 +209,30 @@ export function parseDec(input: string): number | null {
   if (!trimmed) return null;
 
   // Try decimal degrees first
-  const decimal = parseFloat(trimmed);
+  const decimal = DECIMAL_DEGREES.test(trimmed) ? parseFloat(trimmed) : NaN;
   if (!isNaN(decimal) && decimal >= -90 && decimal <= 90) {
     return decimal;
   }
 
   // Try DMS format: "-45:30:15" or "-45 30 15" or "-45d30m15s"
-  const dmsMatch = trimmed.match(/([+-]?\d+)[d°:\s]+(\d+)[m':\s]+(\d+(?:\.\d+)?)/i);
+  const dmsMatch = trimmed.match(/^(?:dec|δ)?[:=\s]*([+-]?\d+)[d°:\s]+(\d+)[m':\s]+(\d+(?:\.\d+)?)\s*[s"]?$/i);
   if (dmsMatch) {
     const sign = dmsMatch[1].startsWith('-') ? -1 : 1;
     const d = Math.abs(parseFloat(dmsMatch[1]));
     const m = parseFloat(dmsMatch[2]);
     const s = parseFloat(dmsMatch[3]);
-    if (d <= 90 && m < 60 && s < 60) {
+    if (m < 60 && s <= 60 && d + m / 60 + s / 3600 <= 90) {
       return sign * (d + m / 60 + s / 3600);
     }
   }
 
   // Try simpler DMS format: "-45:30" (no seconds)
-  const dmMatch = trimmed.match(/^([+-]?\d+)[d°:\s]+(\d+(?:\.\d+)?)$/i);
+  const dmMatch = trimmed.match(/^([+-]?\d+)[d°:\s]+(\d+(?:\.\d+)?)\s*[m']?$/i);
   if (dmMatch) {
     const sign = dmMatch[1].startsWith('-') ? -1 : 1;
     const d = Math.abs(parseFloat(dmMatch[1]));
     const m = parseFloat(dmMatch[2]);
-    if (d <= 90 && m < 60) {
+    if (m < 60 && d + m / 60 <= 90) {
       return sign * (d + m / 60);
     }
   }
